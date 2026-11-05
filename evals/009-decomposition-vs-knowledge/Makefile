@@ -17,7 +17,7 @@ QUICK_PROBLEMS := astro-028,astro-031,astro-014
 RUN_PROBLEMS   := astro-005,astro-014,astro-028,astro-031,astro-035
 CONDITIONS     ?= mono_none,decomp_none,mono_rag,decomp_rag,decomp_oracle,decomp_oracle_nogiven
 ALL_CONDITIONS := mono_none,decomp_none,mono_rag,decomp_rag,mono_oracle,decomp_oracle,decomp_oracle_nogiven,$(HARNESS_CONDITIONS)
-HARNESS_CONDITIONS := harness_none,harness_rag,harness_oracle,harness_oracle_nogiven,harness_oracle_think
+HARNESS_CONDITIONS := harness_none,harness_rag,harness_oracle,harness_oracle_nogiven,harness_oracle_think,harness_rag_extract,harness_oracle_extract
 
 .PHONY: help smoke quick run harness list-runs clean-latest
 

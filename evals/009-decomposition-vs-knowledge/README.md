@@ -80,8 +80,8 @@ python -m lib.stats 009-decomposition-vs-knowledge/results/latest/runs.jsonl dec
 
 ## Harness-core conditions (`make harness`)
 
-`harness_none`, `harness_rag`, `harness_oracle`, `harness_oracle_nogiven` and
-`harness_oracle_think` solve with the product harness core (`../../harness`)
+`harness_none`, `harness_rag`, `harness_oracle`, `harness_oracle_nogiven`,
+`harness_oracle_think`, `harness_rag_extract` and `harness_oracle_extract` solve with the product harness core (`../../harness`)
 instead of `lib.decompose`. The strategy is the same, plan-then-execute, with
 four changes aimed at 009's remaining decomp failures:
 
@@ -92,6 +92,12 @@ four changes aimed at 009's remaining decomp failures:
 - each problem goes back to the model for a bounded repair (`max_repairs: 2`)
   instead of failing the run;
 - the answer is the step the plan names, not "the last step".
+
+`harness_*_extract` withhold `given`, like the `_nogiven` arms, but turn on
+input extraction (`harness/extract.py`). One extra call copies each number
+with its unit as written, and the harness converts it to SI and names it.
+This targets the no-given failures of the first harness run, where "400 km"
+became `400` or `40000`.
 
 Plan thinking is **off** (`harness:` in `config.yaml`), the product default,
 because thinking costs 2–4 min per answer. `harness_oracle_think` turns it on,

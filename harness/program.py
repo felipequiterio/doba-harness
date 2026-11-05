@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence
 
 from . import calculator
+from .extract import Extraction, extract_inputs
 from .model import Model, Reply
 from .trace import Trace
 
@@ -46,6 +47,12 @@ class ProgramConfig:
     temperature: float = 0.2
     structured: bool = True               # send program_schema() as `format`
     max_echo_chars: int = 6000            # cap on the previous reply echoed in a repair
+    # Input extraction (harness.extract): one call before the plan that copies
+    # the problem's numbers with their units; the harness converts to SI.
+    extract_inputs: bool = False
+    extract_think: Optional[bool] = False
+    extract_max_tokens: int = 2048
+    extract_repairs: int = 1
 
 
 SYSTEM = ("You solve a problem by writing a short PROGRAM: an ordered list of named steps, "
@@ -257,9 +264,12 @@ def execute(program: Program, known: Mapping[str, float]) -> tuple[dict[str, flo
 # Prompts
 # ---------------------------------------------------------------------------
 def plan_prompt(task: str, *, inputs: Mapping[str, float], constants: Mapping[str, float],
-                reference: str = "", notes: Sequence[str] = ()) -> str:
+                reference: str = "", notes: Sequence[str] = (),
+                input_notes: Optional[Mapping[str, str]] = None) -> str:
+    input_notes = input_notes or {}
     if inputs:
-        inp = "\n".join(f"    {k} = {v:.10g}" for k, v in inputs.items())
+        inp = "\n".join(f"    {k} = {v:.10g}" + (f"   ({input_notes[k]})" if k in input_notes else "")
+                        for k, v in inputs.items())
     else:
         inp = ("    (none: write the numbers from the problem directly into your "
                "expressions)")
@@ -315,6 +325,7 @@ class ProgramResult:
     attempts: list[Attempt]
     trace: Trace
     error: Optional[str] = None
+    extraction: Optional[Extraction] = None
 
     @property
     def ok(self) -> bool:
@@ -327,6 +338,14 @@ class ProgramResult:
     def render(self) -> str:
         """Human-readable log of every attempt."""
         out = []
+        if self.extraction is not None:
+            ex = self.extraction
+            for n, a in enumerate(ex.attempts, 1):
+                out.append(f"== extract {n} ==")
+                out += [f"  {q.si_name} = {q.si_value:.10g}  ({q.note()})" for q in a.accepted]
+                out += [f"  ! {i}" for i in a.issues]
+            if ex.dropped:
+                out.append("  dropped: " + "; ".join(ex.dropped))
         for n, a in enumerate(self.attempts, 1):
             out.append(f"== attempt {n} ({a.role}) ==")
             if a.thinking:
@@ -352,10 +371,34 @@ def solve_program(model: Model, task: str, *, inputs: Optional[Mapping[str, floa
     trace = trace or Trace()
     inputs = dict(inputs or {})
     constants = dict(constants or {})
+    extraction: Optional[Extraction] = None
+    if cfg.extract_inputs:
+        extraction = extract_inputs(model, task, taken=[*constants, *inputs],
+                                    max_repairs=cfg.extract_repairs, think=cfg.extract_think,
+                                    max_tokens=cfg.extract_max_tokens, temperature=cfg.temperature,
+                                    structured=cfg.structured, trace=trace)
+        if extraction.error:
+            return ProgramResult("model_error", None, None, None, {}, [], trace,
+                                 error=extraction.error, extraction=extraction)
+        for k, v in extraction.inputs.items():
+            inputs.setdefault(k, v)
+        if extraction.quantities:
+            notes = [*notes, "The inputs are the numbers the problem states, already converted "
+                             "to SI units. Use them; do not write those numbers again."]
+    result = _plan_loop(model, task, inputs, constants, reference, notes, cfg, trace,
+                        extraction.notes if extraction else {})
+    result.extraction = extraction
+    return result
+
+
+def _plan_loop(model: Model, task: str, inputs: dict[str, float], constants: dict[str, float],
+               reference: str, notes: Sequence[str], cfg: ProgramConfig, trace: Trace,
+               input_notes: Mapping[str, str]) -> ProgramResult:
     known = {**constants, **inputs}
     base = [{"role": "system", "content": SYSTEM},
             {"role": "user", "content": plan_prompt(task, inputs=inputs, constants=constants,
-                                                    reference=reference, notes=notes)}]
+                                                    reference=reference, notes=notes,
+                                                    input_notes=input_notes)}]
     messages = list(base)
     attempts: list[Attempt] = []
     schema = program_schema() if cfg.structured else None

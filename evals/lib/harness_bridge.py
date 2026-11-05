@@ -11,9 +11,9 @@ from typing import Any, Optional
 
 from harness import OllamaModel, ProgramConfig, ProgramResult, ScriptedModel, solve_program
 
-SI_NOTE = ("Input names carry their units (`_m` metres, `_deg` degrees: trig functions take "
-           "radians, so use radians()). Write any number you add in SI units, and compute "
-           "the answer in SI units.")
+SI_NOTE = ("Input names carry their units (`_m` metres, `_rad` radians, `_deg` degrees: trig "
+           "functions take radians, so convert degrees with radians()). Write any number you "
+           "add in SI units, and compute the answer in SI units.")
 
 
 def model_from_cfg(local: dict[str, Any]) -> OllamaModel:
@@ -25,9 +25,11 @@ def model_from_cfg(local: dict[str, Any]) -> OllamaModel:
 
 
 def program_config(hcfg: dict[str, Any], *, think: Optional[bool] = None,
-                   temperature: Optional[float] = None) -> ProgramConfig:
+                   temperature: Optional[float] = None,
+                   extract: Optional[bool] = None) -> ProgramConfig:
     """`ProgramConfig` from a config's `harness:` section; `think` overrides
-    plan thinking, `temperature` the sampling temperature (the eval's own)."""
+    plan thinking, `temperature` the sampling temperature (the eval's own),
+    `extract` turns input extraction on or off."""
     keys = ProgramConfig.__dataclass_fields__
     unknown = sorted(set(hcfg) - set(keys))
     if unknown:
@@ -37,14 +39,21 @@ def program_config(hcfg: dict[str, Any], *, think: Optional[bool] = None,
         cfg.temperature = temperature
     if think is not None:
         cfg.plan_think = think
+    if extract is not None:
+        cfg.extract_inputs = extract
     return cfg
 
 
 def stub_model(problem: dict[str, Any]) -> ScriptedModel:
-    """Writes a one-step program returning the expected value (wiring smoke)."""
+    """Wiring smoke: extracts nothing, then writes a one-step program
+    returning the expected value."""
     v = problem["expected"]["value"]
-    return ScriptedModel([json.dumps({"steps": [{"name": "answer", "expr": f"{v:.10g}"}],
-                                      "answer": "answer"})], name="stub")
+    program = json.dumps({"steps": [{"name": "answer", "expr": f"{v:.10g}"}], "answer": "answer"})
+
+    def reply(messages, kw):
+        fmt = kw.get("format") or {}
+        return '{"inputs": []}' if "inputs" in (fmt.get("properties") or {}) else program
+    return ScriptedModel([reply], name="stub")
 
 
 def solve(model: Any, problem: dict[str, Any], *, reference: str, constants: dict[str, Any],
@@ -80,6 +89,10 @@ def record_fields(res: ProgramResult, expected_unit: str) -> tuple[str, dict[str
         "repair_issues": [[i.render(a.program) for i in a.issues] for a in res.attempts if a.issues],
         "peak_context_tokens": res.trace.peak_context_tokens,
         "model_latency_s": round(res.trace.model_latency_s, 2),
+        "extracted": ([{"name": q.si_name, "si_value": q.si_value, "written": q.note()}
+                       for q in res.extraction.quantities] if res.extraction else None),
+        "extract_dropped": res.extraction.dropped if res.extraction else None,
+        "n_extract_repairs": res.extraction.n_repairs if res.extraction else None,
         "harness_error": res.error,
     }
     return final_text, fields

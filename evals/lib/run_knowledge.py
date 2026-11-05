@@ -29,7 +29,9 @@ and the README compares against 008's run instead. Pass --conditions to add it.
 structured-output plan → static validation → execution → bounded repair)
 instead of `lib.decompose`. Plan thinking follows the config's `harness:`
 section (off by default); `harness_oracle_think` forces it on, for a
-like-for-like comparison with `decomp_oracle`. Not in the default set:
+like-for-like comparison with `decomp_oracle`. `harness_*_extract` withhold
+`given` and let the harness extract the inputs instead (harness.extract:
+the model copies numbers with units, the harness converts to SI). Not in the default set:
 `make harness` runs them.
 
 Run:
@@ -72,6 +74,8 @@ CONDITIONS: dict[str, tuple[str, str, bool]] = {
     "harness_oracle": ("harness", "oracle", True),
     "harness_oracle_nogiven": ("harness", "oracle", False),
     "harness_oracle_think": ("harness_think", "oracle", True),
+    "harness_rag_extract": ("harness_extract", "rag", False),
+    "harness_oracle_extract": ("harness_extract", "oracle", False),
 }
 HARNESS_CONDS = [c for c, (s, _, _) in CONDITIONS.items() if s.startswith("harness")]
 DEFAULT_CONDS = ["mono_none", "decomp_none", "mono_rag", "decomp_rag",
@@ -95,6 +99,9 @@ COMPARISONS = [
     ("harness_oracle_think", "decomp_oracle", "harness core over decomp, both thinking, oracle"),
     ("harness_oracle", "harness_oracle_think", "plan thinking off vs on, harness"),
     ("harness_oracle_nogiven", "decomp_oracle_nogiven", "harness core over decomp, no `given`"),
+    ("harness_oracle_extract", "harness_oracle_nogiven", "input extraction, no `given`, oracle"),
+    ("harness_oracle", "harness_oracle_extract", "`given` over extracted inputs, oracle"),
+    ("harness_rag_extract", "decomp_rag", "harness+extraction (no `given`) over decomp (given), rag"),
 ]
 
 
@@ -273,7 +280,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                                 constants=constants, use_given=use_given,
                                 config=harness_bridge.program_config(
                                     hcfg, think=True if strategy == "harness_think" else None,
-                                    temperature=temperature))
+                                    temperature=temperature,
+                                    extract=strategy == "harness_extract"))
                             final_text, fields = harness_bridge.record_fields(res, exp_u)
                             score = score_answer(final_text, expected_value=exp_v, expected_unit=exp_u,
                                                  tolerance_rel=tol, full_trace=res.render())

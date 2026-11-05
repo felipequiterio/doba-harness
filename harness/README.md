@@ -12,6 +12,8 @@ It gets ported to TypeScript once it is stable.
 | `calculator.py` | Safe expression parser and evaluator. Static analysis (names, functions) runs before anything executes. Math failures become errors a model can act on. |
 | `tools.py` | `Tool` / `ToolRegistry`: typed JSON-schema arguments, native specs, argument checks, and failures returned as results. The calculator is the first tool. |
 | `program.py` | **plan → validate → execute → repair → answer**: the model writes `{"steps": [{"name", "expr"}], "answer"}`, the harness checks it statically, runs it deterministically, and sends back only the problems. |
+| `extract.py` | **Input extraction**, run before the plan when `extract_inputs=True`. The model copies each number *as written, with its unit*. The harness checks that the number appears in the text, converts it to SI, and names it by its unit (`start_altitude_m`, `plane_change_rad`). Problems get a bounded repair. |
+| `units.py` | Unit parser (`km^3/s^2`, `degrees`, `min`, ...) → SI factor and name suffix. Spots the numbers written in a text (`35 786`, `1.495 978 707 × 10^11`). |
 | `agent.py` | Native tool-calling loop for open-ended tasks. The round cap counts round-trips, and reasoning is never replayed. |
 | `trace.py` | Per call: tokens, latency, why it stopped, and context used vs `num_ctx`. Per run: events (rejected plans, repairs). |
 
@@ -39,6 +41,10 @@ Design rules, each traced to an eval finding:
   never holds the reasoning or a replayed chat. Retries are bounded (`max_repairs`).
 - **Think only where configured.** `plan_think` and `repair_think` are
   separate. Both default to off.
+- **The model copies, the harness converts.** With thinking off and no
+  pre-extracted inputs, the 4B wrote "400 km" as `400` or `40000`.
+  Extraction makes unit conversion deterministic, and an extracted number
+  must appear in the problem text.
 - **Detect cut-offs.** A reply that stops at the token cap is treated as
   incomplete, and calls near `num_ctx` are flagged in the trace.
 

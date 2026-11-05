@@ -79,3 +79,16 @@ def test_stub_writes_the_expected_value():
 def test_harness_conditions_are_opt_in():
     assert set(run_knowledge.HARNESS_CONDS).isdisjoint(run_knowledge.DEFAULT_CONDS)
     assert all(c in run_knowledge.CONDITIONS for c in run_knowledge.HARNESS_CONDS)
+
+
+def test_extract_conditions_withhold_given_and_extract():
+    assert run_knowledge.CONDITIONS["harness_oracle_extract"] == ("harness_extract", "oracle", False)
+    assert hb.program_config({}, extract=True).extract_inputs is True
+    assert hb.program_config({}).extract_inputs is False
+
+
+def test_stub_handles_the_extraction_call():
+    res = hb.solve(hb.stub_model(PROBLEM), PROBLEM, reference="", constants={}, use_given=False,
+                   config=hb.program_config({}, extract=True))
+    text, f = hb.record_fields(res, "m/s")
+    assert res.ok and f["extracted"] == [] and f["n_extract_repairs"] == 0

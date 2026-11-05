@@ -33,6 +33,10 @@ harness:
   repair_max_tokens: 4096
   max_steps: 32
   max_repairs: 2
+  # `harness_*_extract` only (the runner turns extraction on for them).
+  extract_think: false
+  extract_max_tokens: 2048
+  extract_repairs: 1
 
 frontier_model:                # unused; kept for harness compat
   provider: "openrouter"
