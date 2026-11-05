@@ -23,7 +23,7 @@ decompose:
   # calls — that was the garbage-leaf bug). Only the plan call hits the model.
   plan_disable_thinking: false # PLAN → thinking ON (reason about structure)
   plan_max_tokens: 8192
-  max_steps: 16
+  max_steps: 32                # 16 cut astro-035's 17-step plan before its final min()
 
 frontier_model:                # unused; kept for harness compat
   provider: "openrouter"

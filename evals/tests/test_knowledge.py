@@ -112,3 +112,13 @@ def test_rag_cards_get_their_own_prefix_in_the_plan_prompt():
                      cards_prefix="")
     prompt = client.sent[0][1]["content"]
     assert "(use these)" not in prompt and run_knowledge.RAG_HEADER in prompt
+
+
+def test_plan_longer_than_max_steps_is_not_truncated_and_scored():
+    # A truncated plan's last step is an intermediate, not the answer.
+    plan = _plan(*[(f"s{i}", str(i)) for i in range(5)])
+    client = ScriptedClient([_ollama_turn(plan)])
+    dr = solve_decomposed(client=client, model_name="m", problem=PROBLEM, cards_block="",
+                          expected_unit="m/s", max_steps=4)
+    assert dr.stopped_reason == "plan_too_long" and dr.final_value is None
+    assert dr.n_planned == 5 and "FINAL_ANSWER" not in dr.final_text

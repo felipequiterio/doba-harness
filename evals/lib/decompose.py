@@ -117,8 +117,9 @@ class DecompResult:
     completion_tokens: int
     latency_s: float
     full_trace: str
-    stopped_reason: str             # decomposed | no_answer | plan_failed | exec_error | error
+    stopped_reason: str             # decomposed | no_answer | plan_failed | plan_too_long | exec_error | error
     error: Optional[str] = None
+    n_planned: int = 0              # steps the model wrote (n_steps = steps executed)
 
     @property
     def total_tokens(self) -> int:
@@ -128,7 +129,7 @@ class DecompResult:
 def solve_decomposed(*, client, model_name, problem, cards_block, expected_unit,
                      calculator_extras=None, temperature=0.2,
                      plan_max_tokens=None, plan_disable_thinking=False,
-                     max_steps=16, retry_on_parse_fail=True, use_given=True,
+                     max_steps=32, retry_on_parse_fail=True, use_given=True,
                      cards_prefix=ORACLE_PREFIX) -> DecompResult:
     """Plan a program of calculator expressions, then execute it deterministically.
 
@@ -171,7 +172,17 @@ def solve_decomposed(*, client, model_name, problem, cards_block, expected_unit,
                               "{\"name\":..., \"expr\":...} steps — nothing else.",
                               force_no_think=True)
         plan_ok = bool(plan)
-        plan = plan[:max_steps]
+        n_planned = len(plan)
+        if n_planned > max_steps:
+            # Never truncate and score: the last kept step is an intermediate,
+            # not the answer. (008's first full run did exactly that on
+            # astro-035 — 17 steps cut to 16, dropping the final min().)
+            return DecompResult(
+                final_text="(plan exceeded max_steps)", final_value=None, plan=plan, plan_ok=True,
+                leaves=[], n_steps=0, n_tool_calls=0, prompt_tokens=prompt_tok,
+                completion_tokens=compl_tok, latency_s=time.monotonic() - t0,
+                full_trace="\n---\n".join(plan_texts), stopped_reason="plan_too_long",
+                n_planned=n_planned)
         if not plan_ok:
             return DecompResult(
                 final_text="(plan did not parse)", final_value=None, plan=[], plan_ok=False,
@@ -209,7 +220,7 @@ def solve_decomposed(*, client, model_name, problem, cards_block, expected_unit,
             final_text=final_text, final_value=final_value, plan=plan, plan_ok=True,
             leaves=steps, n_steps=len(plan), n_tool_calls=n_eval, prompt_tokens=prompt_tok,
             completion_tokens=compl_tok, latency_s=time.monotonic() - t0,
-            full_trace=trace, stopped_reason=stopped)
+            full_trace=trace, stopped_reason=stopped, n_planned=n_planned)
     except Exception as e:
         return DecompResult(
             final_text=f"(error: {e})", final_value=None, plan=[], plan_ok=False,

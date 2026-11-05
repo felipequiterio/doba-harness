@@ -247,7 +247,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                                 cards_block=_oracle_block(shown, header),
                                 expected_unit=exp_u, calculator_extras=constants,
                                 temperature=temperature, plan_max_tokens=plan_max,
-                                plan_disable_thinking=plan_dt, max_steps=dcfg.get("max_steps", 16),
+                                plan_disable_thinking=plan_dt, max_steps=dcfg.get("max_steps", 32),
                                 use_given=use_given,
                                 # retrieved cards carry their own "may not apply" header
                                 **({"cards_prefix": ""} if header else {}))
@@ -256,7 +256,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                             rec.update({"completion_tokens": dr.completion_tokens,
                                         "n_tool_calls": dr.n_tool_calls,
                                         "stopped_reason": dr.stopped_reason, "plan_ok": dr.plan_ok,
-                                        "n_steps": dr.n_steps, "plan": dr.plan,
+                                        "n_steps": dr.n_steps, "n_planned": dr.n_planned, "plan": dr.plan,
                                         "leaf_values": [{"id": s.id, "name": s.compute, "expr": s.expr,
                                                          "value": s.value, "error": s.error}
                                                         for s in dr.leaves],

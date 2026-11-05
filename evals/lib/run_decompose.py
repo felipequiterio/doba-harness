@@ -197,14 +197,14 @@ def main(argv: Optional[list[str]] = None) -> int:
                             problem=problem, cards_block=cards_block, expected_unit=problem["expected"]["unit"],
                             calculator_extras=constants, temperature=temperature,
                             plan_max_tokens=plan_max, plan_disable_thinking=plan_dt,
-                            max_steps=dcfg.get("max_steps", 16))
+                            max_steps=dcfg.get("max_steps", 32))
                         score = score_answer(dr.final_text, expected_value=problem["expected"]["value"],
                                              expected_unit=problem["expected"]["unit"],
                                              tolerance_rel=problem.get("tolerance_rel", cfg.get("default_tolerance_rel", 0.01)),
                                              full_trace=dr.full_trace)
                         rec.update({"completion_tokens": dr.completion_tokens, "n_tool_calls": dr.n_tool_calls,
                                     "stopped_reason": dr.stopped_reason, "plan_ok": dr.plan_ok,
-                                    "n_steps": dr.n_steps, "plan": dr.plan,
+                                    "n_steps": dr.n_steps, "n_planned": dr.n_planned, "plan": dr.plan,
                                     "leaf_values": [{"id": lf.id, "name": lf.compute, "expr": lf.expr,
                                                      "value": lf.value, "error": lf.error} for lf in dr.leaves],
                                     "final_value": dr.final_value})
