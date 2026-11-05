@@ -79,6 +79,7 @@ def record_fields(res: ProgramResult, expected_unit: str) -> tuple[str, dict[str
         "n_repairs": res.n_repairs,
         "repair_issues": [[i.render(a.program) for i in a.issues] for a in res.attempts if a.issues],
         "peak_context_tokens": res.trace.peak_context_tokens,
+        "model_latency_s": round(res.trace.model_latency_s, 2),
         "harness_error": res.error,
     }
     return final_text, fields
