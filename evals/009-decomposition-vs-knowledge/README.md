@@ -77,3 +77,26 @@ make quick      # 3 problems × 6 conditions × N=2 (~1–1.5 h on an RTX 3060)
 make run        # 5 problems × 6 conditions × N=3 (~3–3.5 h)
 python -m lib.stats 009-decomposition-vs-knowledge/results/latest/runs.jsonl decomp_rag mono_rag
 ```
+
+## Harness-core conditions (`make harness`)
+
+`harness_none`, `harness_rag`, `harness_oracle`, `harness_oracle_nogiven` and
+`harness_oracle_think` solve with the product harness core (`../../harness`)
+instead of `lib.decompose`. The strategy is the same, plan-then-execute, with
+four changes aimed at 009's remaining decomp failures:
+
+- the plan is JSON constrained by a schema (Ollama `format`), not text to scrape;
+- the plan is validated statically before it runs: undefined names
+  (`v_t1`), invented constants (`mu_eff`), forward references, unknown
+  functions, too many steps;
+- each problem goes back to the model for a bounded repair (`max_repairs: 2`)
+  instead of failing the run;
+- the answer is the step the plan names, not "the last step".
+
+Plan thinking is **off** (`harness:` in `config.yaml`), the product default,
+because thinking costs 2–4 min per answer. `harness_oracle_think` turns it on,
+for the like-for-like comparison with `decomp_oracle`. The prompt wording also
+differs from `lib.decompose`'s: it is domain-neutral, and the units note sits in
+`lib/harness_bridge.py`. So `harness_* − decomp_*` measures the whole harness
+change, not validation alone. Records add `n_repairs`, `repair_issues`,
+`n_model_calls` and `peak_context_tokens`. Not part of `make run`.

@@ -234,10 +234,14 @@ evals/     the Python evaluation harness
                calculator, card builder, symbolic tools, scoring, logging
   datasets/    problem sets + code-computed ground truth
   NNN-*/       individual experiments (each: README, config, results/)
+
+harness/   the product harness core, Python first (see harness/README.md):
+           plan → validate → execute → repair, structured output,
+           typed tool registry, traces; eval 009's `harness_*` conditions drive it
 ```
 
-> The TypeScript product (`frontend/`, `api/`, `harness/`) is planned, not yet
-> built — see `PROJECT_PLAN.md`.
+> The TypeScript product (`frontend/`, `api/`) is planned, not yet built — see
+> `PROJECT_PLAN.md`. `harness/` is ported to TypeScript once it is stable.
 
 ---
 
@@ -277,8 +281,10 @@ run, and the central bet (the Learning Loop can build its own knowledge) passed
 its gate on a small sample. Next up on the research track: **re-run the
 thinking-ON evals on the fixed harness** (see the note in §5), widen the
 `knowledge=absent` pool so 004 rests on more than one clean problem, and test
-the reworked decomposition (009). The TypeScript product is planned and
-unstarted.
+the reworked decomposition (009). The harness core has started in Python
+(`harness/`: plan → validate → execute → repair over structured output),
+and eval 009's `harness_*` conditions measure it. The TypeScript product is
+planned and unstarted.
 
 ### Source material note
 The evals reference Hintz, *Orbital Mechanics and Astrodynamics* for the

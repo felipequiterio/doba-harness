@@ -22,6 +22,18 @@ decompose:
   plan_max_tokens: 8192
   max_steps: 32                # 16 cut astro-035's 17-step plan before its final min()
 
+harness:
+  # `harness_*` conditions: the product harness core (../harness) — structured
+  # output (JSON schema as Ollama `format`), static validation, bounded repair.
+  # Plan thinking OFF is the product default: ON costs 2-4 min per answer.
+  # `harness_oracle_think` turns it on for the like-for-like comparison.
+  plan_think: false
+  repair_think: false
+  plan_max_tokens: 8192
+  repair_max_tokens: 4096
+  max_steps: 32
+  max_repairs: 2
+
 frontier_model:                # unused; kept for harness compat
   provider: "openrouter"
   base_url: "https://openrouter.ai/api/v1"

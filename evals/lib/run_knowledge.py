@@ -25,6 +25,13 @@ Conditions (strategy_knowledge):
 `mono_oracle` is 008's `mono` (same config); `make run` skips it by default
 and the README compares against 008's run instead. Pass --conditions to add it.
 
+`harness_*` conditions solve with the product harness core (`../harness`:
+structured-output plan → static validation → execution → bounded repair)
+instead of `lib.decompose`. Plan thinking follows the config's `harness:`
+section (off by default); `harness_oracle_think` forces it on, for a
+like-for-like comparison with `decomp_oracle`. Not in the default set:
+`make harness` runs them.
+
 Run:
     cd evals && uv run python -m lib.run_knowledge --config 009-decomposition-vs-knowledge/config.yaml \\
         --problems astro-028,astro-031,astro-014 --n-runs 2
@@ -40,6 +47,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional
 
+from . import harness_bridge
 from . import run as runlib
 from . import stats
 from .conditions import _oracle_block, run_condition
@@ -59,7 +67,13 @@ CONDITIONS: dict[str, tuple[str, str, bool]] = {
     "mono_oracle": ("mono", "oracle", False),
     "decomp_oracle": ("decomp", "oracle", True),
     "decomp_oracle_nogiven": ("decomp", "oracle", False),
+    "harness_none": ("harness", "none", True),
+    "harness_rag": ("harness", "rag", True),
+    "harness_oracle": ("harness", "oracle", True),
+    "harness_oracle_nogiven": ("harness", "oracle", False),
+    "harness_oracle_think": ("harness_think", "oracle", True),
 }
+HARNESS_CONDS = [c for c, (s, _, _) in CONDITIONS.items() if s.startswith("harness")]
 DEFAULT_CONDS = ["mono_none", "decomp_none", "mono_rag", "decomp_rag",
                  "decomp_oracle", "decomp_oracle_nogiven"]
 
@@ -75,6 +89,12 @@ COMPARISONS = [
     ("decomp_rag", "decomp_none", "retrieval, decomp"),
     ("decomp_oracle", "decomp_rag", "oracle over retrieval, decomp"),
     ("decomp_oracle", "decomp_oracle_nogiven", "pre-extracted `given` values"),
+    ("harness_none", "decomp_none", "harness core over decomp, no knowledge"),
+    ("harness_rag", "decomp_rag", "harness core over decomp, retrieved knowledge"),
+    ("harness_oracle", "decomp_oracle", "harness core (think off) over decomp (think on), oracle"),
+    ("harness_oracle_think", "decomp_oracle", "harness core over decomp, both thinking, oracle"),
+    ("harness_oracle", "harness_oracle_think", "plan thinking off vs on, harness"),
+    ("harness_oracle_nogiven", "decomp_oracle_nogiven", "harness core over decomp, no `given`"),
 ]
 
 
@@ -182,6 +202,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     if logs_dir:
         logs_dir.mkdir(parents=True, exist_ok=True)
 
+    hcfg = cfg.get("harness") or {}
+    hmodel = None
+    if not args.stub and any(c in HARNESS_CONDS for c in conditions):
+        hmodel = harness_bridge.model_from_cfg(local)
+
     client = None if args.stub else make_client(local)
     if client is not None and hasattr(client, "warmup"):
         w = client.warmup(model_name)
@@ -241,6 +266,26 @@ def main(argv: Optional[list[str]] = None) -> int:
                                               provider=("stub" if args.stub else provider),
                                               temperature=temperature, max_tokens=solve_max,
                                               run=run, score=score)
+                        elif strategy.startswith("harness"):
+                            res = harness_bridge.solve(
+                                harness_bridge.stub_model(problem) if args.stub else hmodel,
+                                problem, reference=_oracle_block(shown, header),
+                                constants=constants, use_given=use_given,
+                                config=harness_bridge.program_config(
+                                    hcfg, think=True if strategy == "harness_think" else None,
+                                    temperature=temperature))
+                            final_text, fields = harness_bridge.record_fields(res, exp_u)
+                            score = score_answer(final_text, expected_value=exp_v, expected_unit=exp_u,
+                                                 tolerance_rel=tol, full_trace=res.render())
+                            rec.update(fields)
+                            if logs_dir is not None:
+                                (logs_dir / f"{problem['id']}__{condition}__run{run_idx}.log").write_text(
+                                    f"PROBLEM {problem['id']} · expected {problem['expected']}\n"
+                                    f"condition={condition} cards={rec['cards_shown']}\n"
+                                    f"answer_correct={score.answer_correct} final={res.value} "
+                                    f"status={res.status} repairs={res.n_repairs} "
+                                    f"tok={rec['completion_tokens']}\n\n" + res.render()
+                                    + "\n\nTRACE:\n" + json.dumps(res.trace.to_dict(), indent=1))
                         else:
                             dr = solve_decomposed(
                                 client=solver, model_name=name, problem=problem,

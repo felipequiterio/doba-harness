@@ -24,9 +24,10 @@ dev = [
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# ../harness/tests: the product harness core (repo root), tested with the evals.
+testpaths = ["tests", "../harness/tests"]
 addopts = "-q"
 # Make lib/, datasets/, tests/ importable from the evals/ root without an
-# editable install. `pythonpath = ["."]` adds the evals/ directory to
-# sys.path at pytest startup.
-pythonpath = ["."]
+# editable install. `pythonpath = [".", ".."]` adds the evals/ directory to
+# sys.path at pytest startup; `..` makes the repo-root `harness` package importable.
+pythonpath = [".", ".."]
