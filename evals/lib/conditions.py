@@ -71,11 +71,17 @@ _SYS_WITH_CALC = (
 )
 
 
-def _oracle_block(problem: dict[str, Any]) -> str:
+ORACLE_HEADER = "REFERENCE FORMULAS (use these; they are correct):"
+
+
+def _oracle_block(problem: dict[str, Any], header: Optional[str] = None) -> str:
+    """Render `problem["oracle_cards"]` as the reference block. `header`
+    replaces the "they are correct" line — eval 009 passes retrieved cards
+    that may not apply, and must not tell the model otherwise."""
     cards = problem.get("oracle_cards") or []
     if not cards:
         return ""
-    out = ["REFERENCE FORMULAS (use these; they are correct):"]
+    out = [header or ORACLE_HEADER]
     for c in cards:
         out.append(f"- {c['name']}")
         out.append(f"  equation: {c['equation']}")
@@ -93,6 +99,7 @@ def build_messages(
     condition: str,
     *,
     disable_thinking: bool = False,
+    cards_header: Optional[str] = None,
 ) -> list[dict[str, str]]:
     """Build the initial chat messages for a (problem, condition) pair.
 
@@ -112,7 +119,7 @@ def build_messages(
         user = problem["statement"]
     elif condition == "C3":
         sys = _SYS_WITH_CALC
-        oracle = _oracle_block(problem)
+        oracle = _oracle_block(problem, cards_header)
         user = (
             problem["statement"]
             + ("\n\n" + oracle if oracle else "")
@@ -203,6 +210,7 @@ def run_condition(
     max_tokens: Optional[int] = None,
     disable_thinking: bool = False,
     max_total_completion_tokens: Optional[int] = None,
+    cards_header: Optional[str] = None,
 ) -> RunResult:
     """Drive a single (problem, condition) run to completion.
 
@@ -210,7 +218,9 @@ def run_condition(
     multi-step solves burn ~3k tokens/turn and can accumulate to 30k+ across
     turns without committing (eval 008 saw a 36,773-token run produce garbage).
     When the cumulative completion budget is hit, the harness forces ONE clean
-    NO-THINK commit and stops. None = no cap (back-compatible)."""
+    NO-THINK commit and stops. None = no cap (back-compatible).
+
+    `cards_header` (C3 only) replaces the oracle block's header line."""
     # Resolve REF → underlying condition before we get here.
     if condition not in {"C1", "C2", "C3"}:
         raise ValueError(f"run_condition expects C1/C2/C3, got {condition!r}")
@@ -218,7 +228,8 @@ def run_condition(
     use_calc = condition in {"C2", "C3"}
     calc = Calculator.default(calculator_extras) if use_calc else None
 
-    messages = build_messages(problem, condition, disable_thinking=disable_thinking)
+    messages = build_messages(problem, condition, disable_thinking=disable_thinking,
+                              cards_header=cards_header)
     turns: list[TurnRecord] = []
     n_tool_calls = 0      # CALC expressions evaluated (a metric)
     n_tool_turns = 0      # CALC→RESULT round-trips (what max_tool_turns caps)

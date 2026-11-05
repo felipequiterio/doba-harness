@@ -28,6 +28,9 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from .calculator import Calculator, CalculatorError
+from .models import strip_think
+
+ORACLE_PREFIX = "REFERENCE FORMULAS (use these):\n"
 
 _PLAN_SYS = (
     "You decompose a multi-step astrodynamics problem into a short PROGRAM: an "
@@ -38,12 +41,21 @@ _PLAN_SYS = (
 
 
 def _plan_user(statement: str, cards_block: str, given: dict[str, Any],
-               const_names: list[str]) -> str:
-    given_lines = "\n".join(f"    {k} = {v}" for k, v in given.items()) or "    (none)"
+               const_names: list[str], *, use_given: bool = True,
+               cards_prefix: str = ORACLE_PREFIX) -> str:
+    if use_given:
+        given_lines = "\n".join(f"    {k} = {v}" for k, v in given.items()) or "    (none)"
+        example = ("[{\"name\": \"r1\", \"expr\": \"R_earth + start_altitude_m\"}, ")
+    else:
+        # Eval 009's no-given arm: the planner must pull the numbers out of
+        # the statement itself, as the monolithic solve always has to.
+        given_lines = ("    (none provided — write the numbers from the problem "
+                       "statement directly into your expressions, converted to SI units)")
+        example = ("[{\"name\": \"r1\", \"expr\": \"R_earth + 300000\"}, ")
     consts = ", ".join(const_names)
     return (
         f"PROBLEM:\n{statement}\n\n"
-        + (f"REFERENCE FORMULAS (use these):\n{cards_block}\n\n" if cards_block else "")
+        + (f"{cards_prefix}{cards_block}\n\n" if cards_block else "")
         + "AVAILABLE VARIABLES for your expressions:\n"
         f"  Given values:\n{given_lines}\n"
         f"  Constants: {consts}\n"
@@ -55,19 +67,17 @@ def _plan_user(statement: str, cards_block: str, given: dict[str, Any],
         "functions, and the NAMES of any EARLIER steps. The LAST step's value "
         "is the final answer the problem asks for.\n\n"
         "Example shape (not the answer):\n"
-        "[{\"name\": \"r1\", \"expr\": \"R_earth + start_altitude_m\"}, "
+        + example +
         "{\"name\": \"v_c1\", \"expr\": \"sqrt(mu_earth / r1)\"}, "
         "{\"name\": \"dv_total\", \"expr\": \"dv1 + dv2\"}]\n\n"
         "Output ONLY the JSON array — no prose, no numbers computed."
     )
 
 
-def _strip_think(text: str) -> str:
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-
-
 def _parse_plan(text: str) -> list[dict[str, str]]:
-    t = _strip_think(text)
+    # strip_think also drops an UNCLOSED <think> (reasoning cut off by the
+    # token cap): a JSON array sketched mid-reasoning is not the plan.
+    t = strip_think(text).strip()
     fence = re.search(r"```(?:json)?\s*(\[.*?\])\s*```", t, flags=re.DOTALL)
     if fence:
         t = fence.group(1)
@@ -118,11 +128,17 @@ class DecompResult:
 def solve_decomposed(*, client, model_name, problem, cards_block, expected_unit,
                      calculator_extras=None, temperature=0.2,
                      plan_max_tokens=None, plan_disable_thinking=False,
-                     max_steps=16, retry_on_parse_fail=True) -> DecompResult:
-    """Plan a program of calculator expressions, then execute it deterministically."""
+                     max_steps=16, retry_on_parse_fail=True, use_given=True,
+                     cards_prefix=ORACLE_PREFIX) -> DecompResult:
+    """Plan a program of calculator expressions, then execute it deterministically.
+
+    `use_given=False` withholds the problem's structured `given` values: the
+    planner then sees only the statement, like the monolithic solve does.
+    `cards_prefix` is the line put before `cards_block` in the plan prompt."""
     t0 = time.monotonic()
     statement = problem["statement"]
-    given = {k: v for k, v in (problem.get("given") or {}).items() if isinstance(v, (int, float))}
+    given = ({k: v for k, v in (problem.get("given") or {}).items() if isinstance(v, (int, float))}
+             if use_given else {})
     constants = dict(calculator_extras or {})
     # Namespace the calculator evaluates against: constants + given values
     # (+ each step's result as we go).
@@ -135,15 +151,16 @@ def solve_decomposed(*, client, model_name, problem, cards_block, expected_unit,
     def _plan_call(extra_user: Optional[str] = None, force_no_think: bool = False):
         nonlocal prompt_tok, compl_tok
         msgs = [{"role": "system", "content": _PLAN_SYS},
-                {"role": "user", "content": _plan_user(statement, cards_block, given, const_names)}]
+                {"role": "user", "content": _plan_user(statement, cards_block, given, const_names,
+                                                       use_given=use_given, cards_prefix=cards_prefix)}]
         if extra_user:
             msgs.append({"role": "user", "content": extra_user})
         resp = client.chat(model=model_name, messages=msgs, temperature=temperature,
                            max_tokens=plan_max_tokens,
                            disable_thinking=True if force_no_think else plan_disable_thinking)
         prompt_tok += resp.prompt_tokens; compl_tok += resp.completion_tokens
-        plan_texts.append(resp.text)
-        return _parse_plan(resp.text)
+        plan_texts.append(resp.text)            # logged with its <think>
+        return _parse_plan(resp.answer)         # parsed without it
 
     try:
         plan = _plan_call()
