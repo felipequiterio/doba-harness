@@ -60,6 +60,15 @@ retrieval:
   # BM25 over every distinct oracle card in the dataset (closed pool, so the
   # right cards are always in the corpus — lib/retrieve.py). Query = statement.
   top_k: 5
+  # rag_hop (harness.knowledge.CardLibrary.retrieve): this many BM25 seeds,
+  # then the cards that compute the seeds' inputs, then BM25 again up to top_k.
+  hop_seeds: 3
+  # select (harness.knowledge.select_cards): the model picks <= top_k names
+  # from the catalogue (enum-constrained). The pool (37 equations) fits under
+  # the shortlist, so the model sees all of it.
+  select_think: false
+  select_max_tokens: 1024
+  select_shortlist: 40
 
 paths:
   dataset: "../datasets/astrodynamics/v1.json"

@@ -81,7 +81,8 @@ python -m lib.stats 009-decomposition-vs-knowledge/results/latest/runs.jsonl dec
 ## Harness-core conditions (`make harness`)
 
 `harness_none`, `harness_rag`, `harness_oracle`, `harness_oracle_nogiven`,
-`harness_oracle_think`, `harness_rag_extract` and `harness_oracle_extract` solve with the product harness core (`../../harness`)
+`harness_oracle_think`, `harness_rag_extract`, `harness_oracle_extract`,
+`harness_raghop_extract` and `harness_select_extract` solve with the product harness core (`../../harness`)
 instead of `lib.decompose`. The strategy is the same, plan-then-execute, with
 four changes aimed at 009's remaining decomp failures:
 
@@ -98,6 +99,27 @@ input extraction (`harness/extract.py`). One extra call copies each number
 with its unit as written, and the harness converts it to SI and names it.
 This targets the no-given failures of the first harness run, where "400 km"
 became `400` or `40000`.
+
+`harness_raghop_extract` and `harness_select_extract` are
+`harness_rag_extract` with two other retrievers (`harness/knowledge.py`), over
+the same 39-card pool (37 distinct equations) and the same `top_k: 5`:
+
+- `rag_hop`, deterministic: 3 BM25 seeds, then the cards that compute the
+  seeds' inputs (`v_c1 = circular speed at r_1 [m/s]` → the card whose output
+  is a speed in m/s and best matches "circular speed"), then BM25 up to k.
+- `select`: one model call (thinking off) reads the catalogue (name,
+  equation, when) and returns up to k names, `enum`-constrained. It runs per
+  run, and its tokens and latency count in the run's totals.
+
+Offline recall over all 38 problems, oracle cards among the 5 shown (by
+equation, so the dropped duplicate `vis-viva`/`orbital-speed-from-energy` counts):
+BM25 79% (20/38 complete), `rag_hop` 83% (24/38). The hop gains on the
+transfer problems (astro-028 25→75%, astro-031 33→67%) and loses on some
+others where it displaces a BM25 hit (astro-005 75→50%). "Transfer-ellipse
+speed" → `vis-viva` stays out of lexical reach, which is what `select` is
+for. Its recall needs the model, so it is measured in the run.
+Records add `rag_recall_eq` (all three retrievers) and `select_picked`,
+`select_fallback`, `select_error`.
 
 Plan thinking is **off** (`harness:` in `config.yaml`), the product default,
 because thinking costs 2–4 min per answer. `harness_oracle_think` turns it on,

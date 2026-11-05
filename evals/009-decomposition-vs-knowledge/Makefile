@@ -17,7 +17,7 @@ QUICK_PROBLEMS := astro-028,astro-031,astro-014
 RUN_PROBLEMS   := astro-005,astro-014,astro-028,astro-031,astro-035
 CONDITIONS     ?= mono_none,decomp_none,mono_rag,decomp_rag,decomp_oracle,decomp_oracle_nogiven
 ALL_CONDITIONS := mono_none,decomp_none,mono_rag,decomp_rag,mono_oracle,decomp_oracle,decomp_oracle_nogiven,$(HARNESS_CONDITIONS)
-HARNESS_CONDITIONS := harness_none,harness_rag,harness_oracle,harness_oracle_nogiven,harness_oracle_think,harness_rag_extract,harness_oracle_extract
+HARNESS_CONDITIONS := harness_none,harness_rag,harness_oracle,harness_oracle_nogiven,harness_oracle_think,harness_rag_extract,harness_oracle_extract,harness_raghop_extract,harness_select_extract
 
 .PHONY: help smoke quick run harness list-runs clean-latest
 
@@ -36,7 +36,7 @@ run: ## 5 problems × 6 conditions × N=3.
 	$(PY) -m lib.run_knowledge --config $(CONFIG) \
 	  --problems $(RUN_PROBLEMS) --n-runs 3 --conditions $(CONDITIONS)
 
-harness: ## Harness-core conditions only: 5 problems × 5 conditions × N=3 (compare with a decomp run).
+harness: ## Harness-core conditions only: 5 problems × N=3 (compare with a decomp run).
 	$(PY) -m lib.run_knowledge --config $(CONFIG) \
 	  --problems $(RUN_PROBLEMS) --n-runs 3 --conditions $(HARNESS_CONDITIONS)
 

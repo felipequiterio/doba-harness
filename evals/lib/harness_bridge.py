@@ -9,7 +9,9 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
-from harness import OllamaModel, ProgramConfig, ProgramResult, ScriptedModel, solve_program
+from harness import (CardLibrary, OllamaModel, ProgramConfig, ProgramResult, ScriptedModel, Selection,
+                     Trace, select_cards, solve_program)
+from harness.knowledge import equation_key
 
 SI_NOTE = ("Input names carry their units (`_m` metres, `_rad` radians, `_deg` degrees: trig "
            "functions take radians, so convert degrees with radians()). Write any number you "
@@ -45,25 +47,54 @@ def program_config(hcfg: dict[str, Any], *, think: Optional[bool] = None,
 
 
 def stub_model(problem: dict[str, Any]) -> ScriptedModel:
-    """Wiring smoke: extracts nothing, then writes a one-step program
-    returning the expected value."""
+    """Wiring smoke: picks the oracle cards that are in the library, extracts
+    nothing, then writes a one-step program returning the expected value."""
     v = problem["expected"]["value"]
     program = json.dumps({"steps": [{"name": "answer", "expr": f"{v:.10g}"}], "answer": "answer"})
+    oracle = [c["name"] for c in problem.get("oracle_cards") or []]
 
     def reply(messages, kw):
-        fmt = kw.get("format") or {}
-        return '{"inputs": []}' if "inputs" in (fmt.get("properties") or {}) else program
+        props = (kw.get("format") or {}).get("properties") or {}
+        if "inputs" in props:
+            return '{"inputs": []}'
+        if "cards" in props:
+            names = props["cards"]["items"].get("enum") or []
+            return json.dumps({"cards": [n for n in oracle if n in names]})
+        return program
     return ScriptedModel([reply], name="stub")
 
 
+def select(model: Any, problem: dict[str, Any], library: CardLibrary, *, k: int,
+           rcfg: dict[str, Any], temperature: float, trace: Trace) -> Selection:
+    """The model picks up to k cards from `library` for this problem
+    (config: the `retrieval:` section's select_* keys)."""
+    return select_cards(model, problem["statement"], library, k=k,
+                        shortlist=int(rcfg.get("select_shortlist", 40)),
+                        think=bool(rcfg.get("select_think", False)),
+                        max_tokens=int(rcfg.get("select_max_tokens", 1024)),
+                        temperature=temperature, trace=trace)
+
+
+def card_recall(cards: list[dict[str, Any]], oracle: list[dict[str, Any]],
+                pool: dict[str, dict[str, Any]]) -> float:
+    """Like `retrieve.recall`, but a card with the same equation as an oracle
+    card counts (the library keeps one of `vis-viva` / `orbital-speed-from-energy`).
+    `pool` maps names to the corpus cards (oracle cards are looked up there,
+    since the same name can carry a differently written equation per problem)."""
+    if not oracle:
+        return 1.0
+    got = {equation_key(c) for c in cards}
+    return sum(equation_key(pool.get(c["name"], c)) in got for c in oracle) / len(oracle)
+
+
 def solve(model: Any, problem: dict[str, Any], *, reference: str, constants: dict[str, Any],
-          use_given: bool, config: ProgramConfig) -> ProgramResult:
+          use_given: bool, config: ProgramConfig, trace: Optional[Trace] = None) -> ProgramResult:
     inputs = ({k: float(v) for k, v in (problem.get("given") or {}).items()
                if isinstance(v, (int, float)) and not isinstance(v, bool)} if use_given else {})
     consts = {k: float(v) for k, v in constants.items()
               if isinstance(v, (int, float)) and not isinstance(v, bool)}
     return solve_program(model, problem["statement"], inputs=inputs, constants=consts,
-                         reference=reference, notes=[SI_NOTE], config=config)
+                         reference=reference, notes=[SI_NOTE], config=config, trace=trace)
 
 
 def record_fields(res: ProgramResult, expected_unit: str) -> tuple[str, dict[str, Any]]:

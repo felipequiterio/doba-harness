@@ -8,6 +8,10 @@ axes the thesis cares about:
 
     knowledge   none (C2-style, calculator only)
                 rag  (BM25 top-k over the dataset's whole card pool — lib.retrieve)
+                rag_hop (harness.knowledge: BM25 seeds + a hop to the cards
+                     that compute their inputs; same pool, same k)
+                select  (harness.knowledge: the model picks ≤ k cards from the
+                     pool's catalogue; harness conditions only)
                 oracle (the exactly-right cards, as in 008)
     strategy    mono   (ReAct loop, thinking ON — 008's `mono`)
                 decomp (plan of expressions → deterministic execution — 008's `decomp`)
@@ -32,7 +36,9 @@ section (off by default); `harness_oracle_think` forces it on, for a
 like-for-like comparison with `decomp_oracle`. `harness_*_extract` withhold
 `given` and let the harness extract the inputs instead (harness.extract:
 the model copies numbers with units, the harness converts to SI). Not in the default set:
-`make harness` runs them.
+`make harness` runs them. `harness_raghop_extract` and `harness_select_extract`
+are `harness_rag_extract` with the two other retrievers; `select` is one more
+model call per run, counted in the run's tokens and latency.
 
 Run:
     cd evals && uv run python -m lib.run_knowledge --config 009-decomposition-vs-knowledge/config.yaml \\
@@ -76,7 +82,10 @@ CONDITIONS: dict[str, tuple[str, str, bool]] = {
     "harness_oracle_think": ("harness_think", "oracle", True),
     "harness_rag_extract": ("harness_extract", "rag", False),
     "harness_oracle_extract": ("harness_extract", "oracle", False),
+    "harness_raghop_extract": ("harness_extract", "rag_hop", False),
+    "harness_select_extract": ("harness_extract", "select", False),
 }
+RAG_KNOWLEDGE = ("rag", "rag_hop", "select")
 HARNESS_CONDS = [c for c, (s, _, _) in CONDITIONS.items() if s.startswith("harness")]
 DEFAULT_CONDS = ["mono_none", "decomp_none", "mono_rag", "decomp_rag",
                  "decomp_oracle", "decomp_oracle_nogiven"]
@@ -102,18 +111,27 @@ COMPARISONS = [
     ("harness_oracle_extract", "harness_oracle_nogiven", "input extraction, no `given`, oracle"),
     ("harness_oracle", "harness_oracle_extract", "`given` over extracted inputs, oracle"),
     ("harness_rag_extract", "decomp_rag", "harness+extraction (no `given`) over decomp (given), rag"),
+    ("harness_raghop_extract", "harness_rag_extract", "dependency hop over BM25, harness+extraction"),
+    ("harness_select_extract", "harness_rag_extract", "model card selection over BM25, harness+extraction"),
+    ("harness_oracle_extract", "harness_select_extract", "oracle over model selection, harness+extraction"),
 ]
 
 
 def _knowledge_cards(problem: dict[str, Any], knowledge: str, retriever: BM25,
-                     k: int) -> tuple[list[dict[str, Any]], Optional[str]]:
-    """Cards to show for this knowledge level, and the header to show them under."""
+                     k: int, library: Any = None,
+                     seeds: int = 3) -> tuple[list[dict[str, Any]], Optional[str]]:
+    """Cards to show for this knowledge level, and the header to show them
+    under. `select` picks per run (a model call), so here it has none yet."""
     if knowledge == "none":
         return [], None
     if knowledge == "oracle":
         return list(problem.get("oracle_cards") or []), None
     if knowledge == "rag":
         return retriever.top_k(problem["statement"], k), RAG_HEADER
+    if knowledge == "rag_hop":
+        return library.retrieve(problem["statement"], k, seeds=seeds), RAG_HEADER
+    if knowledge == "select":
+        return [], RAG_HEADER
     raise ValueError(knowledge)
 
 
@@ -133,10 +151,15 @@ def _summarize(records: list[dict[str, Any]]) -> str:
         L.append(f"| {c} | {s} | {k} | {'yes' if g else 'no'} | {ci.fmt()} | {tok:.0f} | {len(rs)} |")
     L.append("")
 
-    rag = [r for r in records if r.get("knowledge") == "rag"]
-    if rag:
-        L.append(f"- **Retrieval recall** (oracle cards in the top-k): mean "
-                 f"{100 * st.mean(r['rag_recall'] for r in rag):.0f}% over {len(rag)} runs.")
+    for kn in RAG_KNOWLEDGE:
+        rag = [r for r in records if r.get("knowledge") == kn]
+        if rag:
+            eq = [r["rag_recall_eq"] for r in rag if "rag_recall_eq" in r]
+            L.append(f"- **Retrieval recall, {kn}** (oracle cards among the cards shown): mean "
+                     f"{100 * st.mean(r['rag_recall'] for r in rag):.0f}% by name"
+                     + (f", {100 * st.mean(eq):.0f}% by equation" if eq else "")
+                     + f", over {len(rag)} runs.")
+    if any(r.get("knowledge") in RAG_KNOWLEDGE for r in records):
         L.append("")
 
     L += ["## Paired comparisons (by problem)", ""]
@@ -157,7 +180,8 @@ def _summarize(records: list[dict[str, Any]]) -> str:
         per[r["id"]][r["condition"]].append(bool(r["answer_correct"]))
     for pid in sorted(per):
         kl = next((r["knowledge_label"] for r in records if r["id"] == pid), None)
-        rr = next((r["rag_recall"] for r in records if r["id"] == pid and "rag_recall" in r), None)
+        rr = next((r["rag_recall"] for r in records
+                   if r["id"] == pid and r.get("knowledge") == "rag"), None)
         cells = [(f"{100 * sum(per[pid][c]) / len(per[pid][c]):.0f}%" if per[pid][c] else "–") for c in conds]
         L.append(f"| {pid} | {kl} | {'–' if rr is None else f'{100 * rr:.0f}%'} | " + " | ".join(cells) + " |")
     L.append("")
@@ -190,7 +214,11 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     rcfg = cfg.get("retrieval") or {}
     top_k = int(rcfg.get("top_k", 5))
-    retriever = BM25(card_pool(problems_all))      # corpus = the WHOLE dataset's cards
+    pool = card_pool(problems_all)                 # corpus = the WHOLE dataset's cards
+    retriever = BM25(pool)
+    library = harness_bridge.CardLibrary(pool)     # rag_hop / select (equations de-duplicated)
+    pool_by_name = {c["name"]: c for c in pool}
+    hop_seeds = int(rcfg.get("hop_seeds", 3))
 
     local = cfg["local_model"]
     model_name = local["model_name"]
@@ -221,7 +249,8 @@ def main(argv: Optional[list[str]] = None) -> int:
               else f"warmup: skipped ({w.get('error')})")
 
     print(f"eval 009 — decomposition × knowledge · {len(problems)} problems × "
-          f"{len(conditions)} conditions × N={n_runs} · rag top_k={top_k} over {len(retriever.cards)} cards")
+          f"{len(conditions)} conditions × N={n_runs} · rag top_k={top_k} over {len(retriever.cards)} cards "
+          f"({len(library)} distinct equations)")
     print(f"run dir: {run_dir}")
     print("-" * 78)
 
@@ -237,11 +266,21 @@ def main(argv: Optional[list[str]] = None) -> int:
                 exp_v, exp_u = problem["expected"]["value"], problem["expected"]["unit"]
                 for condition in conditions:
                     strategy, knowledge, use_given = CONDITIONS[condition]
-                    cards, header = _knowledge_cards(problem, knowledge, retriever, top_k)
+                    if knowledge == "select" and not strategy.startswith("harness"):
+                        raise SystemExit(f"{condition}: `select` needs a harness strategy")
+                    cards, header = _knowledge_cards(problem, knowledge, retriever, top_k, library, hop_seeds)
                     shown = {**problem, "oracle_cards": cards}   # what this condition is shown
                     for run_idx in range(n_runs):
                         cell += 1
                         solver = _stub(problem) if args.stub else client
+                        hsolver = harness_bridge.stub_model(problem) if args.stub else hmodel
+                        htrace = harness_bridge.Trace()
+                        sel = None
+                        if knowledge == "select":
+                            sel = harness_bridge.select(hsolver, problem, library, k=top_k, rcfg=rcfg,
+                                                        temperature=temperature, trace=htrace)
+                            cards = sel.cards
+                            shown = {**problem, "oracle_cards": cards}
                         rec: dict[str, Any] = {
                             "id": problem["id"], "topic": problem["topic"], "structure": problem["structure"],
                             "knowledge_label": problem.get("knowledge_label"),
@@ -249,8 +288,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                             "use_given": use_given, "run_idx": run_idx, "model": name,
                             "cards_shown": [c["name"] for c in cards],
                         }
-                        if knowledge == "rag":
-                            rec["rag_recall"] = recall(cards, problem.get("oracle_cards") or [])
+                        if knowledge in RAG_KNOWLEDGE:
+                            oracle = problem.get("oracle_cards") or []
+                            rec["rag_recall"] = recall(cards, oracle)
+                            rec["rag_recall_eq"] = harness_bridge.card_recall(cards, oracle, pool_by_name)
+                        if sel is not None:
+                            rec.update({"select_picked": sel.picked, "select_fallback": sel.fallback,
+                                        "select_error": sel.error})
 
                         if strategy == "mono":
                             run = run_condition(
@@ -275,9 +319,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                                               run=run, score=score)
                         elif strategy.startswith("harness"):
                             res = harness_bridge.solve(
-                                harness_bridge.stub_model(problem) if args.stub else hmodel,
-                                problem, reference=_oracle_block(shown, header),
-                                constants=constants, use_given=use_given,
+                                hsolver, problem, reference=_oracle_block(shown, header),
+                                constants=constants, use_given=use_given, trace=htrace,
                                 config=harness_bridge.program_config(
                                     hcfg, think=True if strategy == "harness_think" else None,
                                     temperature=temperature,
@@ -325,7 +368,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                         fh.write(json.dumps(rec) + "\n"); fh.flush()
                         records.append(rec)
                         mark = "✓" if score.answer_correct else "✗"
-                        extra = f"  recall={rec['rag_recall']:.2f}" if "rag_recall" in rec else ""
+                        extra = f"  recall={rec['rag_recall_eq']:.2f}" if "rag_recall_eq" in rec else ""
                         print(f"[{cell:>3}/{total}] {problem['id']:<10} {condition:<22} r{run_idx} {mark}  "
                               f"tok={rec['completion_tokens']:>6}  stop={rec['stopped_reason']}{extra}",
                               flush=True)
