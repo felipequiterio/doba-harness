@@ -236,15 +236,19 @@ class Selection:
     picked: list[str] = field(default_factory=list)      # names as the model returned them
     shortlist: list[str] = field(default_factory=list)   # names the model chose from
     fallback: bool = False                                # cards came from `retrieve`, not the model
+    added: list[str] = field(default_factory=list)        # names `expand` added to the model's pick
     error: Optional[str] = None
 
 
 def select_cards(model: Model, task: str, library: CardLibrary, *, k: int = 5,
                  shortlist: int = 40, think: Optional[bool] = False, max_tokens: int = 1024,
-                 temperature: float = 0.2, structured: bool = True,
+                 temperature: float = 0.2, structured: bool = True, expand: bool = False,
                  trace: Optional[Trace] = None) -> Selection:
     """Up to k cards the model picks for `task`. On a model error, a reply
-    that isn't JSON, or an empty pick, falls back to `library.retrieve`."""
+    that isn't JSON, or an empty pick, falls back to `library.retrieve`.
+    With `expand`, free slots go to the cards that compute the picked cards'
+    inputs (`CardLibrary.expand`): the model picks, the harness closes the
+    dependencies (eval 009: picking `bi-elliptic-total-dv` without `vis-viva`)."""
     trace = trace or Trace()
     pool = (library.cards if len(library) <= shortlist
             else library.retrieve(task, shortlist))
@@ -282,6 +286,10 @@ def select_cards(model: Model, task: str, library: CardLibrary, *, k: int = 5,
     if not sel.cards:
         sel.cards = library.retrieve(task, k)
         sel.fallback = True
+    elif expand:
+        before = {c["name"] for c in sel.cards}
+        sel.cards = library.expand(sel.cards, k)
+        sel.added = [c["name"] for c in sel.cards if c["name"] not in before]
     trace.event("selected", cards=[c["name"] for c in sel.cards], picked=sel.picked,
-                fallback=sel.fallback)
+                added=sel.added, fallback=sel.fallback)
     return sel

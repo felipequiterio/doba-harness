@@ -126,3 +126,12 @@ def test_select_shortlists_a_big_library_with_retrieve():
     sel = select_cards(m, TASK, lib, k=2, shortlist=3)
     assert sel.shortlist == [c["name"] for c in lib.retrieve(TASK, 3)]
     assert m.calls[0]["format"]["properties"]["cards"]["items"]["enum"] == sel.shortlist
+
+
+def test_select_with_expand_adds_the_dependencies_of_the_pick():
+    lib = CardLibrary(LIB)
+    sel = select_cards(ScriptedModel(['{"cards": ["hohmann-total-dv"]}']), TASK, lib, k=3, expand=True)
+    assert sel.cards[0] is HOHMANN and "circular-orbit-speed" in sel.added
+    assert [c["name"] for c in sel.cards] == ["hohmann-total-dv"] + sel.added
+    plain = select_cards(ScriptedModel(['{"cards": ["hohmann-total-dv"]}']), TASK, lib, k=3)
+    assert plain.cards == [HOHMANN] and plain.added == []

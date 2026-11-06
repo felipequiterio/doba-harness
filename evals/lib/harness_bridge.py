@@ -65,14 +65,16 @@ def stub_model(problem: dict[str, Any]) -> ScriptedModel:
 
 
 def select(model: Any, problem: dict[str, Any], library: CardLibrary, *, k: int,
-           rcfg: dict[str, Any], temperature: float, trace: Trace) -> Selection:
+           rcfg: dict[str, Any], temperature: float, trace: Trace,
+           expand: bool = False) -> Selection:
     """The model picks up to k cards from `library` for this problem
-    (config: the `retrieval:` section's select_* keys)."""
+    (config: the `retrieval:` section's select_* keys); `expand` fills the
+    free slots with the picked cards' dependencies."""
     return select_cards(model, problem["statement"], library, k=k,
                         shortlist=int(rcfg.get("select_shortlist", 40)),
                         think=bool(rcfg.get("select_think", False)),
                         max_tokens=int(rcfg.get("select_max_tokens", 1024)),
-                        temperature=temperature, trace=trace)
+                        temperature=temperature, expand=expand, trace=trace)
 
 
 def card_recall(cards: list[dict[str, Any]], oracle: list[dict[str, Any]],

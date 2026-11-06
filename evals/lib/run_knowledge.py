@@ -12,6 +12,8 @@ axes the thesis cares about:
                      that compute their inputs; same pool, same k)
                 select  (harness.knowledge: the model picks ≤ k cards from the
                      pool's catalogue; harness conditions only)
+                select_hop (select, then the free slots go to the picked
+                     cards' dependencies, as in rag_hop)
                 oracle (the exactly-right cards, as in 008)
     strategy    mono   (ReAct loop, thinking ON — 008's `mono`)
                 decomp (plan of expressions → deterministic execution — 008's `decomp`)
@@ -84,8 +86,10 @@ CONDITIONS: dict[str, tuple[str, str, bool]] = {
     "harness_oracle_extract": ("harness_extract", "oracle", False),
     "harness_raghop_extract": ("harness_extract", "rag_hop", False),
     "harness_select_extract": ("harness_extract", "select", False),
+    "harness_selecthop_extract": ("harness_extract", "select_hop", False),
 }
-RAG_KNOWLEDGE = ("rag", "rag_hop", "select")
+RAG_KNOWLEDGE = ("rag", "rag_hop", "select", "select_hop")
+SELECT_KNOWLEDGE = ("select", "select_hop")
 HARNESS_CONDS = [c for c, (s, _, _) in CONDITIONS.items() if s.startswith("harness")]
 DEFAULT_CONDS = ["mono_none", "decomp_none", "mono_rag", "decomp_rag",
                  "decomp_oracle", "decomp_oracle_nogiven"]
@@ -114,6 +118,8 @@ COMPARISONS = [
     ("harness_raghop_extract", "harness_rag_extract", "dependency hop over BM25, harness+extraction"),
     ("harness_select_extract", "harness_rag_extract", "model card selection over BM25, harness+extraction"),
     ("harness_oracle_extract", "harness_select_extract", "oracle over model selection, harness+extraction"),
+    ("harness_selecthop_extract", "harness_select_extract", "dependency fill after model selection"),
+    ("harness_selecthop_extract", "harness_raghop_extract", "model selection + hop over hop alone"),
 ]
 
 
@@ -130,7 +136,7 @@ def _knowledge_cards(problem: dict[str, Any], knowledge: str, retriever: BM25,
         return retriever.top_k(problem["statement"], k), RAG_HEADER
     if knowledge == "rag_hop":
         return library.retrieve(problem["statement"], k, seeds=seeds), RAG_HEADER
-    if knowledge == "select":
+    if knowledge in SELECT_KNOWLEDGE:
         return [], RAG_HEADER
     raise ValueError(knowledge)
 
@@ -266,7 +272,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 exp_v, exp_u = problem["expected"]["value"], problem["expected"]["unit"]
                 for condition in conditions:
                     strategy, knowledge, use_given = CONDITIONS[condition]
-                    if knowledge == "select" and not strategy.startswith("harness"):
+                    if knowledge in SELECT_KNOWLEDGE and not strategy.startswith("harness"):
                         raise SystemExit(f"{condition}: `select` needs a harness strategy")
                     cards, header = _knowledge_cards(problem, knowledge, retriever, top_k, library, hop_seeds)
                     shown = {**problem, "oracle_cards": cards}   # what this condition is shown
@@ -276,9 +282,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                         hsolver = harness_bridge.stub_model(problem) if args.stub else hmodel
                         htrace = harness_bridge.Trace()
                         sel = None
-                        if knowledge == "select":
+                        if knowledge in SELECT_KNOWLEDGE:
                             sel = harness_bridge.select(hsolver, problem, library, k=top_k, rcfg=rcfg,
-                                                        temperature=temperature, trace=htrace)
+                                                        temperature=temperature, trace=htrace,
+                                                        expand=knowledge == "select_hop")
                             cards = sel.cards
                             shown = {**problem, "oracle_cards": cards}
                         rec: dict[str, Any] = {
@@ -294,7 +301,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                             rec["rag_recall_eq"] = harness_bridge.card_recall(cards, oracle, pool_by_name)
                         if sel is not None:
                             rec.update({"select_picked": sel.picked, "select_fallback": sel.fallback,
-                                        "select_error": sel.error})
+                                        "select_added": sel.added, "select_error": sel.error})
 
                         if strategy == "mono":
                             run = run_condition(
