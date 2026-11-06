@@ -49,6 +49,7 @@ assistant:
   # This week and next week, one labelled line each (harness.dates).
   calendar: true
   # A `calc` tool in the world, plus a note to use it for any arithmetic.
+  # v3 result: no gain (react −8 pp alone, n.s.) and wrong clock times; off by default elsewhere.
   calculator: true
   max_rounds: 10               # ReAct round cap (then one forced answer)
   react_max_tokens: 2048

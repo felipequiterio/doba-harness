@@ -253,7 +253,52 @@ adaptive with both on: 540 runs. Merge with
 `--summarize results/v3/2026-* --split-by calendar,calculator` (not `results/v3/*`,
 which includes the `latest` link twice).
 
-Results: not run yet.
+Results (`results/v3/2026-11-06T18-*`, 540 runs, 25 min of model time):
+
+| condition | **v3** | v2 (for reference) |
+|---|---|---|
+| `react`, nothing | 72% [59–86] | 72% [58–86] |
+| `react` + calendar | **77% [62–90]** | (7-day note) 66% |
+| `react` + calc | 64% [50–79] | – |
+| `react` + calendar + calc | 72% [58–86] | – |
+| `plan` + both | 28% [16–41] | 32% |
+| `adaptive` + both | 38% [24–52] | 47% |
+
+Paired against react with nothing: calendar +4 pp [−10, +19], calc
+−8 pp [−18, +3], both +0 pp [−16, +17]. None is significant.
+
+- **The ranking holds a third time:** react − plan +44 pp [+26, +61];
+  adaptive − react −34 pp [−52, −16]. ReAct with no extras lands at 72% on
+  both fresh sets, so ~70% is a stable estimate for unseen requests.
+- **The new calendar helps where the request names a day:** loop 5/9 → 9/9,
+  write 6/9 → 9/9, conditional 4/12 → 6/12, and asst-v3-16 now reads
+  "semana que vem" as 11-16/11-17 (11-11/11-12 without it). The overall
+  gain is small and not significant.
+- **The calculator did not help, and it hurt clock times.** ReAct called
+  `calc` in 59 of 180 runs (42 correct), mostly on the right requests, but
+  `mixed` stayed at 9–10/15. The CALC note says "durations in hours as
+  decimals", so "18h40 + 1h35" became `18.67 + 1.58` → "20:25" (asst-v3-25:
+  3/3 without calc, 1–2/3 with it). It also slightly hurt unrelated
+  requests (asst-v3-01, a currency lookup, 0/3 with both on: the model
+  called the weather tool).
+- **What is left is date and time arithmetic, not number arithmetic.** The
+  requests every condition fails need it: days until 04/12 (asst-v3-20:
+  "5", "16", "25 dias"), "dia 18 + duas semanas" (asst-v3-21: 11-28 in 6/6
+  calendar runs; right answer 12-02), meeting hours from start/end times
+  (asst-v3-16). A calculator cannot do these and the calendar note stops
+  at next week. A date tool (days between, add days, duration of HH:MM
+  ranges) is the next harness gap to try.
+- **Still model compliance:** asst-v3-07 ("if it's over 30 °C on Thursday,
+  add a task") creates the task without checking in 9 of 12 runs; asst-v3-30
+  (order an Uber, no tool) offers to email "Uber" or adds a task.
+- Scorer caveat: asst-v3-28 (Eduarda's CPF, not stored) fails 4 react runs
+  whose reply is right ("O CPF da Eduarda não está salvo"); the "not found"
+  phrase list misses it. Left as is (the same for every condition), so the
+  calc conditions are ~3 pp low on that task.
+
+So for the harness: keep the two-week calendar on, keep the calculator off
+by default (no gain, a clear regression on clock times), and judge a date
+tool on a fourth set.
 
 ### astro (38 problems)
 
