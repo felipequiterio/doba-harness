@@ -168,6 +168,8 @@ truth. Findings (full per-eval detail in
 | **006** | How good must retrieval be? | Generic distractor noise is **harmless**; **near-miss** (sibling-concept) cards are the real risk, and they bite via the *selection* step |
 | **007** | Can it build a **multi-card** set and compose it? | **Yes** — builds correct 4–8-card sets that it composes *better* than terse hand cards; **card clarity beats canonical-ness** (a composed "official" formula misled the model where its own granular cards didn't) |
 | **008** | Does decomposition crack the "ceiling"? | **There is no ceiling** — `astro-031`, the cited 0/3 wall, solves **3/3** at adequate budget+turns; every "reasoning ceiling" was a **truncation/runaway** artifact. (Decomposition itself: *unproven* — the first harness was broken.) The real bottleneck is **harness budget + caps**, not reasoning depth |
+| **009** *(harness core)* | Does decomposition substitute for knowledge? | **No — knowledge drives it**: think-off harness, 38 problems: none 32% → BM25 cards 75% → oracle 87%. **The model picking cards from a catalogue** (81%) nearly matches oracle (82%) and beats BM25 by +16 pp; thinking lifts oracle to **99%** at ~25× the time |
+| **010** | ReAct vs plan-and-execute vs plan with a fallback? | *Built, not run yet* — astro + a 30-request fake assistant world |
 
 Two refinements to the original thesis fell out of this: **conditional
 injection** (retrieve only when needed) and **conditional thinking** (deliberate
@@ -237,7 +239,8 @@ evals/     the Python evaluation harness
 
 harness/   the product harness core, Python first (see harness/README.md):
            plan → validate → execute → repair, structured output,
-           typed tool registry, traces; eval 009's `harness_*` conditions drive it
+           typed tool registry, card selection, ReAct and tool plans, traces;
+           eval 009's `harness_*` conditions and eval 010 drive it
 ```
 
 > The TypeScript product (`frontend/`, `api/`) is planned, not yet built — see

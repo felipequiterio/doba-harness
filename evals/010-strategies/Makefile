@@ -1,0 +1,30 @@
+# 010 — ReAct vs plan-and-execute vs plan with a fallback (harness core).
+#
+#   make smoke     — stub, no Ollama, every suite × strategy wired (<2 s)
+#   make assistant — 30 assistant requests × 4 strategies × N=3 = 360 runs
+#   make astro     — 38 astro problems × 4 strategies × N=3 = 456 runs
+#   make run       — both
+
+ROOT       := ..
+PY         := cd $(ROOT) && uv run python
+CONFIG     := $(abspath config.yaml)
+
+.PHONY: help smoke assistant astro run list-runs
+
+help:
+	@awk 'BEGIN {FS = ":.*?##"} /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+smoke: ## Stub end-to-end (no model): every suite × strategy, N=1.
+	$(PY) -m lib.run_strategies --config $(CONFIG) --stub --n-runs 1 --no-logs
+
+assistant: ## Assistant suite: 30 requests × 4 strategies × N=3.
+	$(PY) -m lib.run_strategies --config $(CONFIG) --suites assistant
+
+astro: ## Astro suite: 38 problems × 4 strategies × N=3.
+	$(PY) -m lib.run_strategies --config $(CONFIG) --suites astro
+
+run: ## Both suites.
+	$(PY) -m lib.run_strategies --config $(CONFIG)
+
+list-runs: ## List historical runs under results/.
+	@find results -maxdepth 1 -mindepth 1 -type d -not -name '.*' -printf '%f\n' 2>/dev/null | sort

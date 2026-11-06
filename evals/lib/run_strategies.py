@@ -1,0 +1,316 @@
+"""
+run_strategies — orchestrator for eval 010 (ReAct vs plan-and-execute vs both).
+
+Four strategies from the harness core, on two suites:
+
+    plan        write the whole plan, validate, run, repair
+    react       one round of tool calls at a time (run_agent)
+    plan_react  plan; on a visible failure, ReAct with what the plan did
+    plan_think  plan; on a visible failure, plan again with thinking on
+
+    astro       eval 009's 38 astrodynamics problems: fully specified up front,
+                calculator only. Cards picked by the model (009's best
+                retriever, `select`), inputs extracted from the statement.
+                harness.strategies.solve_numeric.
+    assistant   30 personal-assistant requests over a fake world (lib.assistant_world:
+                calendar, contacts, notes, files, email, weather, to-dos + 5
+                distractor tools). 17 of them depend on what a tool returns
+                (`observe: true`): a condition, a lookup by content, a loop.
+                harness.toolstrategies.solve_tools.
+
+Thinking is off everywhere except plan_think's fallback stage. A condition is
+`<suite>_<strategy>` (astro_plan, assistant_react, ...).
+
+Run:
+    cd evals && uv run python -m lib.run_strategies --config 010-strategies/config.yaml --stub
+    cd evals && uv run python -m lib.run_strategies --config 010-strategies/config.yaml \\
+        --suites assistant --strategies plan,react --n-runs 1
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics as st
+import time
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Optional
+
+from harness import Reply, ScriptedModel, ToolCall, Trace
+from harness.program import ProgramConfig
+from harness.react import ReactConfig
+from harness.strategies import STRATEGIES, solve_numeric
+from harness.toolplan import ToolPlanConfig
+from harness.toolstrategies import solve_tools
+
+from . import assistant_world as world
+from . import harness_bridge
+from . import run as runlib
+from . import stats
+from .conditions import _oracle_block
+from .retrieve import card_pool
+from .run_knowledge import RAG_HEADER
+from .scoring import score_answer
+
+SUITES = ("astro", "assistant")
+
+
+# --- stubs (wiring smoke, no model) ------------------------------------------
+
+def astro_stub(problem: dict[str, Any]) -> ScriptedModel:
+    """Picks the oracle cards, extracts nothing, plans or answers the expected value."""
+    v = problem["expected"]["value"]
+    inner = harness_bridge.stub_model(problem)
+
+    def reply(messages, kw):
+        if kw.get("tools"):
+            return Reply(content="", tool_calls=[ToolCall("answer", {"value": v})])
+        return inner.chat(messages, **kw)
+    return ScriptedModel([reply], name="stub")
+
+
+def assistant_stub(task: dict[str, Any]) -> ScriptedModel:
+    """Replays the task's golden calls: as one plan, or one call per round."""
+    calls, answer = task["golden"]["calls"], task["golden"]["answer"]
+
+    def reply(messages, kw):
+        fmt = kw.get("format") or {}
+        if "steps" in (fmt.get("properties") or {}):
+            if "Your plan has problems" in messages[-1]["content"]:   # a golden call failed on purpose
+                return json.dumps({"steps": [], "answer": answer})
+            return json.dumps({"steps": [{"name": f"s{i}", "tool": n, "args": a}
+                                         for i, (n, a) in enumerate(calls, 1)], "answer": answer})
+        n_done = sum(1 for m in messages if m["role"] == "tool")
+        if kw.get("tools") and n_done < len(calls):
+            name, args = calls[n_done]
+            return Reply(content="", tool_calls=[ToolCall(name, args)])
+        return answer
+    return ScriptedModel([reply], name="stub")
+
+
+# --- one run per suite ---------------------------------------------------------
+
+def _trace_fields(tr: Trace) -> dict[str, Any]:
+    return {"completion_tokens": tr.completion_tokens, "prompt_tokens": tr.prompt_tokens,
+            "model_latency_s": round(tr.model_latency_s, 2), "n_model_calls": len(tr.calls),
+            "peak_context_tokens": tr.peak_context_tokens,
+            "calls_by_role": dict(sorted({c.role: sum(1 for x in tr.calls if x.role == c.role)
+                                          for c in tr.calls}.items()))}
+
+
+def run_astro(model: Any, problem: dict[str, Any], strategy: str, *, acfg: dict[str, Any],
+              library: Any, pool: dict[str, Any], constants: dict[str, Any], pcfg: ProgramConfig,
+              rcfg: ReactConfig, temperature: float, tol: float) -> tuple[dict[str, Any], str]:
+    tr = Trace()
+    knowledge = acfg.get("knowledge", "select")
+    k = int(acfg.get("top_k", 5))
+    rec: dict[str, Any] = {"knowledge": knowledge}
+    if knowledge == "select":
+        sel = harness_bridge.select(model, problem, library, k=k, rcfg=acfg, temperature=temperature,
+                                    trace=tr)
+        cards, header = sel.cards, RAG_HEADER
+        rec.update({"select_picked": sel.picked, "select_fallback": sel.fallback,
+                    "rag_recall_eq": harness_bridge.card_recall(cards, problem["oracle_cards"], pool)})
+    elif knowledge == "oracle":
+        cards, header = list(problem["oracle_cards"]), None
+    elif knowledge == "none":
+        cards, header = [], None
+    else:
+        raise ValueError(f"astro.knowledge must be select | oracle | none, got {knowledge!r}")
+    consts = {n: float(v) for n, v in constants.items()
+              if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    res = solve_numeric(model, problem["statement"], strategy,
+                        constants=consts, reference=_oracle_block({**problem, "oracle_cards": cards}, header),
+                        notes=[harness_bridge.SI_NOTE], program=pcfg, react=rcfg,
+                        extract=bool(acfg.get("extract", True)), trace=tr)
+    exp_v, exp_u = problem["expected"]["value"], problem["expected"]["unit"]
+    final = f"FINAL_ANSWER: {res.value:.10g} {exp_u}" if res.ok and res.value is not None else f"(harness: {res.status})"
+    score = score_answer(final, expected_value=exp_v, expected_unit=exp_u, tolerance_rel=tol,
+                         full_trace=final, allow_salvage=False)
+    rec.update({"cards_shown": [c["name"] for c in cards], "status": res.status, "final_value": res.value,
+                "expected_value": exp_v, "stages": res.stages, "fallback_used": res.fallback_used,
+                "plan_status": res.plan.status if res.plan else None,
+                "react_answered_by": res.react.answered_by if res.react else None,
+                "react_tool_calls": res.react.n_tool_calls if res.react else None,
+                "extracted": ([q.si_name for q in res.extraction.quantities] if res.extraction else None),
+                "answer_correct": bool(score.answer_correct), **_trace_fields(tr)})
+    return rec, res.render()
+
+
+def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: ToolPlanConfig,
+                  max_rounds: int, react_max_tokens: int) -> tuple[dict[str, Any], str]:
+    w = world.new_world(task.get("world_patch"))
+    reg = world.registry(w)
+    tr = Trace()
+    notes = [f"Today is {world.NOW['weekday']} {world.NOW['date']}, {world.NOW['time']}."]
+    res = solve_tools(model, task["request"], reg, strategy, plan=tcfg, max_rounds=max_rounds,
+                      react_max_tokens=react_max_tokens, notes=notes, trace=tr)
+    ok, failed = world.check(task, w, res.answer)
+    n_calls = sum(1 for e in tr.events if e["kind"] == "tool")
+    if res.plan is not None:
+        n_calls += len(res.plan.executed)
+    if res.think_plan is not None:
+        n_calls += len(res.think_plan.executed)
+    rec = {"kind": task["kind"], "observe": task["observe"], "status": res.status, "stages": res.stages,
+           "fallback_used": res.fallback_used, "plan_status": res.plan.status if res.plan else None,
+           "plan_repairs": res.plan.n_repairs if res.plan else None,
+           "n_tool_calls": n_calls, "writes": [n for n, _ in w["_writes"]],
+           "answer": res.answer, "failed_checks": failed, "answer_correct": ok, **_trace_fields(tr)}
+    log = (f"REQUEST: {task['request']}\n\n{res.render()}\n\nWORLD WRITES: {w['_writes']}\n"
+           f"OUTBOX: {json.dumps(w['outbox'], ensure_ascii=False)}\nFAILED CHECKS: {failed}\n")
+    return rec, log
+
+
+# --- summary -------------------------------------------------------------------
+
+def _summarize(records: list[dict[str, Any]]) -> str:
+    L = ["# Eval 010 — ReAct vs plan-and-execute vs both", "",
+         f"Records: {len(records)} · CIs are a cluster bootstrap over problems (lib.stats).", ""]
+    for suite in SUITES:
+        rs_s = [r for r in records if r["suite"] == suite]
+        if not rs_s:
+            continue
+        conds = [f"{suite}_{s}" for s in STRATEGIES if any(r["condition"] == f"{suite}_{s}" for r in rs_s)]
+        L += [f"## {suite}", "",
+              "| condition | correct [95% CI] | fallback runs | median tok | median s | median model calls | n |",
+              "|---|---|---|---|---|---|---|"]
+        for c in conds:
+            rs = [r for r in rs_s if r["condition"] == c]
+            ci = stats.rate_ci(rs)
+            L.append(f"| {c} | {ci.fmt()} | {sum(r['fallback_used'] for r in rs)} | "
+                     f"{st.median(r['completion_tokens'] for r in rs):.0f} | "
+                     f"{st.median(r['model_latency_s'] for r in rs):.1f} | "
+                     f"{st.median(r['n_model_calls'] for r in rs):.0f} | {len(rs)} |")
+        L.append("")
+        if suite == "assistant":
+            L += ["| condition | observe=false | observe=true |", "|---|---|---|"]
+            for c in conds:
+                cells = []
+                for obs in (False, True):
+                    rs = [r for r in rs_s if r["condition"] == c and r["observe"] is obs]
+                    cells.append(f"{sum(r['answer_correct'] for r in rs)}/{len(rs)}" if rs else "–")
+                L.append(f"| {c} | " + " | ".join(cells) + " |")
+            L.append("")
+        pairs = [(f"{suite}_{a}", f"{suite}_{b}") for a, b in
+                 (("react", "plan"), ("plan_react", "plan"), ("plan_think", "plan"),
+                  ("plan_react", "react"), ("plan_think", "plan_react"))]
+        lines = [f"- {a} − {b}: {stats.paired(rs_s, a, b).fmt()}" for a, b in pairs if a in conds and b in conds]
+        if lines:
+            L += ["Paired (by problem):", ""] + lines + [""]
+        L += ["Per problem (correct runs):", "", "| id | " + " | ".join(conds) + " |",
+              "|---|" + "---|" * len(conds)]
+        per: dict[str, dict[str, list[bool]]] = defaultdict(lambda: defaultdict(list))
+        for r in rs_s:
+            per[r["id"]][r["condition"]].append(bool(r["answer_correct"]))
+        for pid in sorted(per):
+            L.append(f"| {pid} | " + " | ".join(
+                f"{sum(per[pid][c])}/{len(per[pid][c])}" if per[pid][c] else "–" for c in conds) + " |")
+        L.append("")
+    return "\n".join(L)
+
+
+# --- main ----------------------------------------------------------------------
+
+def main(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="Eval 010 — ReAct vs plan-and-execute vs both.")
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--suites", default=",".join(SUITES))
+    ap.add_argument("--strategies", default=None, help=f"comma list from {list(STRATEGIES)}")
+    ap.add_argument("--problems", default=None, help="comma list of ids (either suite)")
+    ap.add_argument("--n-runs", type=int, default=None)
+    ap.add_argument("--stub", action="store_true")
+    ap.add_argument("--no-logs", action="store_true")
+    args = ap.parse_args(argv)
+
+    cfg = runlib._load_config(Path(args.config))
+    suites = [s.strip() for s in args.suites.split(",") if s.strip()]
+    for s in suites:
+        if s not in SUITES:
+            raise SystemExit(f"unknown suite {s!r}; one of {SUITES}")
+    strategies = [s.strip() for s in (args.strategies or ",".join(cfg.get("strategies") or STRATEGIES)).split(",")]
+    for s in strategies:
+        if s not in STRATEGIES:
+            raise SystemExit(f"unknown strategy {s!r}; one of {STRATEGIES}")
+    wanted = {p.strip() for p in args.problems.split(",")} if args.problems else None
+    n_runs = args.n_runs if args.n_runs is not None else int(cfg.get("n_runs", 3))
+    temperature = float(cfg.get("temperature", 0.2))
+
+    astro_all = runlib._load_dataset(cfg) if "astro" in suites else []
+    astro = [p for p in astro_all if p.get("oracle_cards") and (wanted is None or p["id"] in wanted)]
+    constants = runlib._load_dataset_constants(cfg) if "astro" in suites else {}
+    asst = []
+    if "assistant" in suites:
+        asst = json.loads(runlib._resolve_path(cfg["paths"]["assistant_dataset"]).read_text())
+        asst = [t for t in asst if wanted is None or t["id"] in wanted]
+    jobs = [("astro", p) for p in astro] + [("assistant", t) for t in asst]
+    if not jobs:
+        raise SystemExit("no problems matched")
+
+    acfg = cfg.get("astro") or {}
+    pool_list = card_pool(astro_all) if astro_all else []
+    library = harness_bridge.CardLibrary(pool_list)
+    pool = {c["name"]: c for c in pool_list}
+    pcfg = harness_bridge.program_config(cfg.get("program") or {}, temperature=temperature)
+    rc = cfg.get("react") or {}
+    rcfg = ReactConfig(max_rounds=int(rc.get("max_rounds", 16)), max_tokens=int(rc.get("max_tokens", 2048)),
+                       temperature=temperature)
+    ac = cfg.get("assistant") or {}
+    tcfg = ToolPlanConfig(**(ac.get("toolplan") or {}), temperature=temperature)
+    model = None if args.stub else harness_bridge.model_from_cfg(cfg["local_model"])
+    if model is not None:
+        w = model.warmup()
+        print(f"warmup: {w}")
+
+    run_dir = runlib._make_run_dir(cfg, runlib._make_run_id())
+    out_path = run_dir / "runs.jsonl"
+    logs_dir = None if args.no_logs else run_dir / "logs"
+    if logs_dir:
+        logs_dir.mkdir(parents=True, exist_ok=True)
+    total = len(jobs) * len(strategies) * n_runs
+    print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
+          f"= {total} runs · {'stub' if args.stub else cfg['local_model']['model_name']}")
+    print(f"run dir: {run_dir}\n" + "-" * 78)
+
+    records: list[dict[str, Any]] = []
+    t0 = time.monotonic()
+    cell = 0
+    with out_path.open("a") as fh:
+        for suite, item in jobs:
+            for strategy in strategies:
+                cond = f"{suite}_{strategy}"
+                for run_idx in range(n_runs):
+                    cell += 1
+                    if suite == "astro":
+                        m = astro_stub(item) if args.stub else model
+                        tol = item.get("tolerance_rel", cfg.get("default_tolerance_rel", 0.01))
+                        rec, log = run_astro(m, item, strategy, acfg=acfg, library=library, pool=pool,
+                                             constants=constants, pcfg=pcfg, rcfg=rcfg,
+                                             temperature=temperature, tol=tol)
+                    else:
+                        m = assistant_stub(item) if args.stub else model
+                        rec, log = run_assistant(m, item, strategy, tcfg=tcfg,
+                                                 max_rounds=int(ac.get("max_rounds", 10)),
+                                                 react_max_tokens=int(ac.get("react_max_tokens", 2048)))
+                    rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
+                           "run_idx": run_idx, "model": "stub" if args.stub else cfg["local_model"]["model_name"],
+                           **rec}
+                    fh.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+                    fh.flush()
+                    records.append(rec)
+                    if logs_dir is not None:
+                        (logs_dir / f"{item['id']}__{cond}__run{run_idx}.log").write_text(
+                            f"{item['id']} {cond} run{run_idx} correct={rec['answer_correct']}\n\n{log}\n")
+                    print(f"[{cell:>4}/{total}] {item['id']:<10} {cond:<22} r{run_idx} "
+                          f"{'✓' if rec['answer_correct'] else '✗'}  stages={'+'.join(rec['stages'])}  "
+                          f"tok={rec['completion_tokens']:>5}  {rec['model_latency_s']:>6.1f}s", flush=True)
+
+    summary = _summarize(records)
+    (run_dir / "summary.md").write_text(summary)
+    runlib._update_latest_symlink(runlib._runs_root(cfg), run_dir)
+    print("-" * 78 + f"\nwrote {len(records)} runs in {time.monotonic() - t0:.1f}s -> {out_path}\n\n{summary}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

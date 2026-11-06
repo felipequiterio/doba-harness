@@ -1,0 +1,56 @@
+# 010 — ReAct vs plan-and-execute vs plan with a fallback, on the harness core.
+# Same model and context as 009. Thinking is OFF everywhere except the
+# fallback stage of `plan_think`.
+local_model:
+  provider: "ollama"
+  base_url: "http://localhost:11434"
+  model_name: "qwen3.5:4b"
+  api_key_env: null
+  max_tokens: 8192
+  extra_body:
+    options:
+      num_ctx: 24576
+      num_gpu: 99
+    keep_alive: "30m"
+
+n_runs: 3
+temperature: 0.2
+default_tolerance_rel: 0.01
+seed: 1729
+strategies: [plan, react, plan_react, plan_think]
+
+astro:
+  # 009's best think-off setup: the model picks the cards (81%, 2 pp under
+  # oracle) and the inputs are extracted from the statement.
+  knowledge: select            # select | oracle | none
+  top_k: 5
+  extract: true
+  select_think: false
+  select_max_tokens: 1024
+  select_shortlist: 40
+
+program:                       # harness.program.ProgramConfig (plan stages)
+  max_steps: 32
+  max_repairs: 2
+  plan_max_tokens: 8192
+  repair_max_tokens: 4096
+  extract_max_tokens: 2048
+  extract_repairs: 1
+
+react:                         # harness.react.ReactConfig (astro ReAct stages)
+  max_rounds: 16
+  max_tokens: 2048
+
+assistant:
+  max_rounds: 10               # ReAct round cap (then one forced answer)
+  react_max_tokens: 2048
+  toolplan:                    # harness.toolplan.ToolPlanConfig
+    max_steps: 12
+    max_repairs: 2
+    plan_max_tokens: 4096
+    repair_max_tokens: 4096
+
+paths:
+  dataset: "../datasets/astrodynamics/v1.json"
+  assistant_dataset: "../datasets/assistant/v1.json"
+  runs_root: "results"

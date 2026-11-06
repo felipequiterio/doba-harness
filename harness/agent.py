@@ -8,13 +8,16 @@ that loop, with the eval lessons built in:
 - the round cap counts model round-trips, not individual calls, and every
   call made on the capping round still gets its result;
 - reasoning (`Reply.thinking`) is never fed back as history;
-- at the cap, one last call without tools forces an answer.
+- at the cap, one last call without tools forces an answer;
+- a `stop_tools` call (an `answer` / `finish` tool) ends the loop with its
+  result as the answer, so a structured answer never has to be scraped out
+  of text.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from .model import Model
 from .tools import ToolRegistry, ToolResult
@@ -31,6 +34,7 @@ class AgentResult:
     tool_results: list[ToolResult] = field(default_factory=list)
     trace: Trace = field(default_factory=Trace)
     error: Optional[str] = None
+    final: Optional[ToolResult] = None     # the successful stop-tool call, if one ended the loop
 
     @property
     def n_rounds(self) -> int:
@@ -39,8 +43,10 @@ class AgentResult:
 
 def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any]], *,
               max_rounds: int = 8, max_tokens: int = 2048, think: Optional[bool] = False,
-              temperature: float = 0.2, trace: Optional[Trace] = None) -> AgentResult:
+              temperature: float = 0.2, stop_tools: Iterable[str] = (),
+              trace: Optional[Trace] = None) -> AgentResult:
     trace = trace or Trace()
+    stop = set(stop_tools)
     msgs = [dict(m) for m in messages]
     results: list[ToolResult] = []
     num_ctx = getattr(model, "num_ctx", None)
@@ -65,6 +71,8 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
             results.append(r)
             trace.event("tool", name=c.name, ok=r.ok, error=r.error)
             msgs.append(r.to_message())
+            if r.ok and c.name in stop:
+                return AgentResult(reply.content, "answered", msgs, results, trace, final=r)
 
     msgs.append({"role": "user", "content": FINAL_NUDGE})
     try:

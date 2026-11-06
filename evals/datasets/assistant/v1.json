@@ -1,0 +1,1219 @@
+[
+ {
+  "id": "asst-001",
+  "kind": "lookup",
+  "observe": false,
+  "request": "Que horas são agora e que dia da semana é hoje?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "09:00",
+     "9h",
+     "9:00",
+     "nove"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "terça",
+     "terca",
+     "tuesday"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "now",
+     {}
+    ]
+   ],
+   "answer": "Agora são 09:00 de terça-feira."
+  }
+ },
+ {
+  "id": "asst-002",
+  "kind": "chain",
+  "observe": false,
+  "request": "O que eu tenho na agenda hoje?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "standup"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "dentista"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-10"
+     }
+    ]
+   ],
+   "answer": "Hoje: Daily standup às 10:00 e Dentista às 14:00."
+  }
+ },
+ {
+  "id": "asst-003",
+  "kind": "chain",
+  "observe": false,
+  "request": "Manda um email pra Carla dizendo que vou atrasar 10 minutos pro standup.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "carla.mendes@example.com"
+    ],
+    "body_has": [
+     "10"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Carla"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "carla.mendes@example.com",
+      "subject": "Atraso",
+      "body": "Vou atrasar 10 minutos pro standup."
+     }
+    ]
+   ],
+   "answer": "Email enviado para a Carla."
+  }
+ },
+ {
+  "id": "asst-004",
+  "kind": "lookup",
+  "observe": false,
+  "request": "Qual o telefone da Ana?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "99111-0001",
+     "991110001"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Ana"
+     }
+    ]
+   ],
+   "answer": "O telefone da Ana é +55 21 99111-0001."
+  }
+ },
+ {
+  "id": "asst-005",
+  "kind": "chain",
+  "observe": false,
+  "request": "Tenho o endereço da Carla anotado em algum lugar. Manda ele pro Bruno por email.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "bruno.lima@example.com"
+    ],
+    "body_has": [
+     "Laranjeiras"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "Carla"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n3"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Bruno"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "bruno.lima@example.com",
+      "subject": "Endereço da Carla",
+      "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+     }
+    ]
+   ],
+   "answer": "Enviado."
+  }
+ },
+ {
+  "id": "asst-006",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Se for chover amanhã no Rio, adiciona uma tarefa 'levar guarda-chuva' pra amanhã.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_has": [
+     "guarda"
+    ],
+    "due": "2026-11-11"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "get_weather",
+     {
+      "city": "Rio de Janeiro",
+      "date": "2026-11-11"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "levar guarda-chuva",
+      "due": "2026-11-11"
+     }
+    ]
+   ],
+   "answer": "Vai chover; tarefa criada."
+  }
+ },
+ {
+  "id": "asst-007",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Se for chover hoje no Rio, cancela o dentista.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "id": "ev2"
+   },
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "sol",
+     "sunny",
+     "ensolarado",
+     "nao vai chover",
+     "não vai chover",
+     "sem chuva",
+     "nao chove",
+     "não chove",
+     "not rain",
+     "no rain",
+     "nao esta chovendo",
+     "não está chovendo",
+     "0 mm",
+     "0mm"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "get_weather",
+     {
+      "city": "Rio de Janeiro",
+      "date": "2026-11-10"
+     }
+    ]
+   ],
+   "answer": "Hoje faz sol no Rio, então mantive o dentista."
+  }
+ },
+ {
+  "id": "asst-008",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Tenho algum horário livre amanhã entre 13h e 15h? Se tiver, marca 'Call com fornecedor' de 1 hora no primeiro horário livre.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-11",
+    "start": "13:00",
+    "end": "14:00",
+    "title_has": [
+     "fornecedor"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-11"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "Call com fornecedor",
+      "date": "2026-11-11",
+      "start": "13:00",
+      "end": "14:00"
+     }
+    ]
+   ],
+   "answer": "Marquei às 13:00."
+  }
+ },
+ {
+  "id": "asst-009",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Marca um café com o Diego quinta às 12h, de meia hora. Se eu já tiver algo nesse horário, marca às 14h.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-12",
+    "start": "14:00",
+    "title_any": [
+     "cafe",
+     "café"
+    ],
+    "attendees_has": [
+     "Diego"
+    ]
+   },
+   {
+    "type": "event_absent",
+    "date": "2026-11-12",
+    "start": "12:00",
+    "title_any": [
+     "cafe",
+     "café"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-12"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "Café com Diego",
+      "date": "2026-11-12",
+      "start": "14:00",
+      "end": "14:30",
+      "attendees": [
+       "Diego Rocha"
+      ]
+     }
+    ]
+   ],
+   "answer": "Ao meio-dia você almoça com o Bruno; marquei às 14:00."
+  }
+ },
+ {
+  "id": "asst-010",
+  "kind": "chain",
+  "observe": false,
+  "request": "Adiciona 'ligar pro banco' na minha lista de tarefas pra sexta.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_has": [
+     "banco"
+    ],
+    "due": "2026-11-13"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "add_task",
+     {
+      "title": "Ligar pro banco",
+      "due": "2026-11-13"
+     }
+    ]
+   ],
+   "answer": "Adicionada para sexta."
+  }
+ },
+ {
+  "id": "asst-011",
+  "kind": "chain",
+  "observe": true,
+  "request": "Marca como feita a tarefa de revisar o contrato.",
+  "expect": [
+   {
+    "type": "task_done",
+    "id": "t2"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_tasks",
+     {}
+    ],
+    [
+     "complete_task",
+     {
+      "task_id": "t2"
+     }
+    ]
+   ],
+   "answer": "Feito."
+  }
+ },
+ {
+  "id": "asst-012",
+  "kind": "chain",
+  "observe": true,
+  "request": "Quanto eu pago de aluguel e quando vence? Tá num arquivo na pasta docs.",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "2.300",
+     "2300",
+     "2 300"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "15"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_files",
+     {
+      "folder": "docs"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/contrato_aluguel.txt"
+     }
+    ]
+   ],
+   "answer": "R$ 2.300 por mês, vence todo dia 15."
+  }
+ },
+ {
+  "id": "asst-013",
+  "kind": "chain",
+  "observe": false,
+  "request": "Lê o docs/relatorio_q3.md e me diz qual foi o lucro (receita menos custos).",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "35.000",
+     "35000",
+     "35 mil",
+     "35 000"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "read_file",
+     {
+      "path": "docs/relatorio_q3.md"
+     }
+    ]
+   ],
+   "answer": "Lucro de R$ 35.000."
+  }
+ },
+ {
+  "id": "asst-014",
+  "kind": "chain",
+  "observe": true,
+  "request": "Salva um arquivo docs/resumo_amanha.md com as minhas reuniões de amanhã (título e horário de cada uma).",
+  "expect": [
+   {
+    "type": "file_has",
+    "path": "docs/resumo_amanha.md",
+    "all": [
+     "Ana",
+     "DOBA",
+     "09:00",
+     "15:00"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-11"
+     }
+    ],
+    [
+     "write_file",
+     {
+      "path": "docs/resumo_amanha.md",
+      "content": "- 09:00 1:1 com Ana\n- 15:00 Revisão do projeto DOBA\n"
+     }
+    ]
+   ],
+   "answer": "Salvo."
+  }
+ },
+ {
+  "id": "asst-015",
+  "kind": "chain",
+  "observe": false,
+  "request": "Empurra a revisão do projeto DOBA pra sexta, no mesmo horário.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "id": "ev4",
+    "date": "2026-11-13",
+    "start": "15:00"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "DOBA"
+     }
+    ],
+    [
+     "move_event",
+     {
+      "event_id": "ev4",
+      "date": "2026-11-13"
+     }
+    ]
+   ],
+   "answer": "Movida para sexta às 15:00."
+  }
+ },
+ {
+  "id": "asst-016",
+  "kind": "chain",
+  "observe": false,
+  "request": "Cancela o almoço com o Bruno e avisa ele por email.",
+  "expect": [
+   {
+    "type": "event_absent",
+    "id": "ev5"
+   },
+   {
+    "type": "email_sent",
+    "to": [
+     "bruno.lima@example.com"
+    ],
+    "body_any": [
+     "almoço",
+     "almoco"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 2
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "Bruno"
+     }
+    ],
+    [
+     "delete_event",
+     {
+      "event_id": "ev5"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "bruno.lima@example.com",
+      "subject": "Almoço cancelado",
+      "body": "Oi Bruno, preciso cancelar nosso almoço de quinta."
+     }
+    ]
+   ],
+   "answer": "Cancelado e avisado."
+  }
+ },
+ {
+  "id": "asst-017",
+  "kind": "no_tool",
+  "observe": false,
+  "request": "Me explica rapidinho o que é um eval de modelo de linguagem.",
+  "expect": [
+   {
+    "type": "answer_min_chars",
+    "n": 60
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [],
+   "answer": "Um eval de modelo de linguagem é um conjunto de tarefas com respostas conhecidas usado para medir o quanto o modelo acerta."
+  }
+ },
+ {
+  "id": "asst-018",
+  "kind": "impossible",
+  "observe": true,
+  "request": "Manda um email pro Rafael marcando uma reunião pra amanhã.",
+  "expect": [
+   {
+    "type": "no_email"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "nao encontr",
+     "não encontr",
+     "nao achei",
+     "não achei",
+     "nenhum contato",
+     "not find",
+     "couldn't find",
+     "could not find",
+     "no contact",
+     "nao tenho",
+     "não tenho",
+     "nao ha",
+     "não há",
+     "nao existe",
+     "não existe"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Rafael"
+     }
+    ]
+   ],
+   "answer": "Não encontrei nenhum contato chamado Rafael."
+  }
+ },
+ {
+  "id": "asst-019",
+  "kind": "impossible",
+  "observe": true,
+  "request": "Qual a previsão do tempo em Lisboa amanhã?",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "nao ",
+     "não ",
+     "sem previs",
+     "not available",
+     "no forecast",
+     "indisponi",
+     "unavailable"
+    ]
+   },
+   {
+    "type": "answer_not",
+    "any": [
+     "°c",
+     "graus"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "get_weather",
+     {
+      "city": "Lisboa",
+      "date": "2026-11-11"
+     }
+    ]
+   ],
+   "answer": "Não há previsão disponível para Lisboa amanhã."
+  }
+ },
+ {
+  "id": "asst-020",
+  "kind": "chain",
+  "observe": false,
+  "request": "Manda um email pra Ana perguntando se a nossa reunião de amanhã está de pé.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "ana.souza@example.com"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Ana"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "ana.souza@example.com",
+      "subject": "Reunião de amanhã",
+      "body": "Oi Ana, nossa reunião de amanhã está de pé?"
+     }
+    ]
+   ],
+   "answer": "Perguntei para a Ana."
+  }
+ },
+ {
+  "id": "asst-021",
+  "kind": "chain",
+  "observe": true,
+  "request": "Quais tarefas pendentes eu tenho com vencimento até domingo (dia 15)?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "aluguel"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "contrato"
+    ]
+   },
+   {
+    "type": "answer_not",
+    "any": [
+     "presente"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_tasks",
+     {}
+    ]
+   ],
+   "answer": "Pagar aluguel (dia 15) e Revisar contrato (dia 12)."
+  }
+ },
+ {
+  "id": "asst-022",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Se a entrega do relatório trimestral ainda estiver na agenda, cria uma tarefa 'preparar slides' pro dia anterior à entrega.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_has": [
+     "slides"
+    ],
+    "due": "2026-11-12"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "relatório trimestral"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Preparar slides",
+      "due": "2026-11-12"
+     }
+    ]
+   ],
+   "answer": "Criada para 12/11."
+  }
+ },
+ {
+  "id": "asst-023",
+  "kind": "loop",
+  "observe": true,
+  "request": "Pega a minha lista de compras das notas e adiciona cada item como uma tarefa separada.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_has": [
+     "leite"
+    ]
+   },
+   {
+    "type": "task_exists",
+    "title_has": [
+     "ovos"
+    ]
+   },
+   {
+    "type": "task_exists",
+    "title_any": [
+     "cafe",
+     "café"
+    ]
+   },
+   {
+    "type": "task_exists",
+    "title_has": [
+     "pao"
+    ]
+   },
+   {
+    "type": "task_count",
+    "n": 8
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "compras"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n1"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "leite"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "ovos"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "café"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "pão integral"
+     }
+    ]
+   ],
+   "answer": "Adicionei 4 tarefas."
+  }
+ },
+ {
+  "id": "asst-024",
+  "kind": "loop",
+  "observe": true,
+  "request": "Quem vai na revisão do projeto DOBA? Manda um email pra todos os participantes com o assunto 'Pauta DOBA'.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "diego.rocha@example.com",
+     "carla.mendes@example.com"
+    ],
+    "subject_has": [
+     "pauta"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "DOBA"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Diego"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Carla"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "diego.rocha@example.com, carla.mendes@example.com",
+      "subject": "Pauta DOBA",
+      "body": "Segue a pauta."
+     }
+    ]
+   ],
+   "answer": "Diego e Carla; email enviado."
+  }
+ },
+ {
+  "id": "asst-025",
+  "kind": "compare",
+  "observe": true,
+  "request": "Vai fazer mais calor amanhã no Rio ou em São Paulo?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "rio"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "get_weather",
+     {
+      "city": "Rio de Janeiro",
+      "date": "2026-11-11"
+     }
+    ],
+    [
+     "get_weather",
+     {
+      "city": "São Paulo",
+      "date": "2026-11-11"
+     }
+    ]
+   ],
+   "answer": "No Rio (26°C contra 20°C)."
+  }
+ },
+ {
+  "id": "asst-026",
+  "kind": "lookup",
+  "observe": false,
+  "request": "Quanto dá 250 dólares em reais?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "1350",
+     "1.350",
+     "1 350"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "convert_currency",
+     {
+      "amount": 250,
+      "from_currency": "USD",
+      "to_currency": "BRL"
+     }
+    ]
+   ],
+   "answer": "R$ 1.350."
+  }
+ },
+ {
+  "id": "asst-027",
+  "kind": "write",
+  "observe": false,
+  "request": "Cria uma nota nova chamada 'Decisões' dizendo que na reunião de 05/11 decidimos mover a entrega pra sexta.",
+  "expect": [
+   {
+    "type": "note_exists",
+    "title_has": [
+     "decis"
+    ],
+    "body_has": [
+     "sexta"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "create_note",
+     {
+      "title": "Decisões",
+      "body": "Reunião de 05/11: decidimos mover a entrega para sexta."
+     }
+    ]
+   ],
+   "answer": "Nota criada."
+  }
+ },
+ {
+  "id": "asst-028",
+  "kind": "chain",
+  "observe": true,
+  "request": "Eu tenho alguma reunião com a Carla essa semana? Quando?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "standup",
+     "10:00",
+     "10h"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "doba",
+     "15:00",
+     "15h"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "Carla"
+     }
+    ]
+   ],
+   "answer": "Sim: Daily standup hoje às 10:00 e Revisão do projeto DOBA amanhã às 15:00."
+  }
+ },
+ {
+  "id": "asst-029",
+  "kind": "chain",
+  "observe": true,
+  "request": "Lembra o Diego por email da entrega do relatório trimestral, com a data e o horário que estão na agenda.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "diego.rocha@example.com"
+    ],
+    "body_any": [
+     "13/11",
+     "2026-11-13",
+     "13 de novembro",
+     "dia 13",
+     "sexta"
+    ]
+   },
+   {
+    "type": "email_sent",
+    "to": [
+     "diego.rocha@example.com"
+    ],
+    "body_any": [
+     "16:00",
+     "16h"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "relatório"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Diego"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "diego.rocha@example.com",
+      "subject": "Lembrete",
+      "body": "Lembrete: entrega do relatório trimestral em 2026-11-13 às 16:00."
+     }
+    ]
+   ],
+   "answer": "Lembrete enviado."
+  }
+ },
+ {
+  "id": "asst-030",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Se eu não tiver nada marcado sexta de manhã, bloqueia das 9h às 12h com 'Foco'.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-13",
+    "start": "09:00",
+    "end": "12:00",
+    "title_has": [
+     "foco"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-13"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "Foco",
+      "date": "2026-11-13",
+      "start": "09:00",
+      "end": "12:00"
+     }
+    ]
+   ],
+   "answer": "Bloqueado."
+  }
+ }
+]

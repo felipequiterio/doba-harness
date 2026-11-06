@@ -366,7 +366,9 @@ class ProgramResult:
 def solve_program(model: Model, task: str, *, inputs: Optional[Mapping[str, float]] = None,
                   constants: Optional[Mapping[str, float]] = None, reference: str = "",
                   notes: Sequence[str] = (), config: Optional[ProgramConfig] = None,
+                  input_notes: Optional[Mapping[str, str]] = None,
                   trace: Optional[Trace] = None) -> ProgramResult:
+    """`input_notes` shows how an input was written (`400 km`) next to it."""
     cfg = config or ProgramConfig()
     trace = trace or Trace()
     inputs = dict(inputs or {})
@@ -386,7 +388,7 @@ def solve_program(model: Model, task: str, *, inputs: Optional[Mapping[str, floa
             notes = [*notes, "The inputs are the numbers the problem states, already converted "
                              "to SI units. Use them; do not write those numbers again."]
     result = _plan_loop(model, task, inputs, constants, reference, notes, cfg, trace,
-                        extraction.notes if extraction else {})
+                        {**(extraction.notes if extraction else {}), **(input_notes or {})})
     result.extraction = extraction
     return result
 

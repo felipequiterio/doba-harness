@@ -15,7 +15,11 @@ It gets ported to TypeScript once it is stable.
 | `extract.py` | **Input extraction**, run before the plan when `extract_inputs=True`. The model copies each number *as written, with its unit*. The harness checks that the number appears in the text, converts it to SI, and names it by its unit (`start_altitude_m`, `plane_change_rad`). Problems get a bounded repair. |
 | `knowledge.py` | **Formula cards.** `CardLibrary` de-duplicates equal equations (other names become aliases), searches with BM25, and `retrieve` hops from the BM25 seeds to the cards that compute their inputs (matched on the unit and on what the card computes). `select_cards` is one model call: the model picks names from a compact catalogue, constrained by an `enum`. It falls back to `retrieve` on an error or an empty pick. |
 | `units.py` | Unit parser (`km^3/s^2`, `degrees`, `min`, ...) → SI factor and name suffix. Spots the numbers written in a text (`35 786`, `1.495 978 707 × 10^11`). |
-| `agent.py` | Native tool-calling loop for open-ended tasks. The round cap counts round-trips, and reasoning is never replayed. |
+| `agent.py` | Native tool-calling loop for open-ended tasks. The round cap counts round-trips, reasoning is never replayed, and a `stop_tools` call (`answer`) ends the loop with a structured result. |
+| `react.py` | ReAct for numeric problems: `calc(expr, name?)` stores named values, `answer(value)` ends the run. Same inputs as `solve_program`. |
+| `strategies.py` | `solve_numeric(strategy=...)`: `plan`, `react`, `plan_react` (ReAct after a failed plan, told what it computed) and `plan_think` (replan with thinking on). Inputs extracted once; one trace. |
+| `toolplan.py` | Plan-and-execute over tools: steps are tool calls whose args reference earlier results (`$who[0].email`, `{$who[0].name}`). Validated before running; on a tool error or a bad reference, repaired with the results so far. Unchanged steps that already ran are reused, so a repair never re-sends an email. |
+| `toolstrategies.py` | `solve_tools(strategy=...)`: the same four strategies for tool requests. |
 | `trace.py` | Per call: tokens, latency, why it stopped, and context used vs `num_ctx`. Per run: events (rejected plans, repairs). |
 
 ```python
@@ -53,6 +57,9 @@ Design rules, each traced to an eval finding:
   catalogue, and the `enum` keeps it from naming a card that does not exist.
 - **Detect cut-offs.** A reply that stops at the token cap is treated as
   incomplete, and calls near `num_ctx` are flagged in the trace.
+
+Eval 010 (`evals/010-strategies`) compares the four strategies on astro and on a
+fake assistant world.
 
 Not built yet: self-consistency (sample k plans and vote), a budget manager
 across calls, and porting the evals beyond 009's `harness_*` conditions.
