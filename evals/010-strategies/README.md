@@ -140,6 +140,13 @@ of the calendar (asst-022, 2).
 Runs: `results/2026-11-06T13-20-12` (14 days), `results/2026-11-06T13-37-40`
 (7 days).
 
+**Grounding (added after these runs, not measured yet).** For asst-018's
+invented address, `send_email` now declares `grounded=("to",)`
+(`harness.grounding`): an address that is not in the request or in any
+tool result is refused before sending. asst-016's golden solution emailed
+Bruno without looking his address up; it now calls `find_contact` first
+(the checks are unchanged).
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |

@@ -13,7 +13,9 @@ that loop, with the eval lessons built in:
   result as the answer, so a structured answer never has to be scraped out
   of text;
 - an empty reply (no text, no tool call) is not an answer: the model is
-  nudged once to continue.
+  nudged once to continue;
+- a tool's `grounded` arguments must hold values the model was given (the
+  messages or an earlier result), so an invented email address is refused.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
+from .grounding import Grounding
 from .model import Model
 from .tools import ToolRegistry, ToolResult
 from .trace import Trace
@@ -48,12 +51,17 @@ class AgentResult:
 def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any]], *,
               max_rounds: int = 8, max_tokens: int = 2048, think: Optional[bool] = False,
               temperature: float = 0.2, stop_tools: Iterable[str] = (),
-              empty_nudges: int = 1, trace: Optional[Trace] = None) -> AgentResult:
+              empty_nudges: int = 1, grounding: bool = True,
+              trace: Optional[Trace] = None) -> AgentResult:
     """`empty_nudges`: how many times an empty reply (no text, no tool call)
-    is answered with a nudge to continue instead of ending the loop."""
+    is answered with a nudge to continue instead of ending the loop.
+    `grounding`: check tools' `grounded` args against the messages and the
+    tool results so far (harness.grounding)."""
     trace = trace or Trace()
     stop = set(stop_tools)
     nudges = 0
+    ground = (Grounding.from_texts(str(m.get("content") or "") for m in messages if m.get("role") != "assistant")
+              if grounding else None)
     msgs = [dict(m) for m in messages]
     results: list[ToolResult] = []
     num_ctx = getattr(model, "num_ctx", None)
@@ -81,7 +89,7 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
             return AgentResult(reply.content, "truncated" if reply.truncated else "answered",
                                msgs, results, trace)
         for c in reply.tool_calls:
-            r = registry.call(c.name, c.arguments)
+            r = registry.call(c.name, c.arguments, grounding=ground)
             results.append(r)
             trace.event("tool", name=c.name, ok=r.ok, error=r.error)
             msgs.append(r.to_message())

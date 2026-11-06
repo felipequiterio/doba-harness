@@ -44,6 +44,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
+from .grounding import Grounding
 from .model import Model, Reply
 from .tools import ToolRegistry, check_args
 from .trace import Trace
@@ -74,6 +75,7 @@ class ToolPlanConfig:
     respond_think: Optional[bool] = False
     respond_max_tokens: int = 1024
     respond_max_result_chars: int = 2000
+    grounding: bool = True            # check tools' `grounded` args (harness.grounding)
 
     @property
     def segmented(self) -> bool:
@@ -318,7 +320,7 @@ def resolve(v: Any, results: Mapping[str, Any]) -> Any:
 
 
 def execute_toolplan(plan: ToolPlan, registry: ToolRegistry, reusable: Sequence[Executed] = (),
-                     prior: Optional[Mapping[str, Any]] = None
+                     prior: Optional[Mapping[str, Any]] = None, grounding: Optional[Grounding] = None
                      ) -> tuple[list[Executed], dict[str, Any], Optional[str]]:
     """Run the steps in order. The longest prefix equal to `reusable` (steps
     that already ran and succeeded) is not re-run. `prior`: results of
@@ -329,6 +331,8 @@ def execute_toolplan(plan: ToolPlan, registry: ToolRegistry, reusable: Sequence[
     for n, s in enumerate(plan.steps, 1):
         if prefix and n <= len(reusable) and reusable[n - 1].ok and reusable[n - 1].step.key() == s.key():
             r = reusable[n - 1]
+            if grounding is not None:
+                grounding.add(r.value)
             done.append(Executed(s, True, r.value, reused=True))
             results[s.name] = r.value
             continue
@@ -338,7 +342,7 @@ def execute_toolplan(plan: ToolPlan, registry: ToolRegistry, reusable: Sequence[
         except RefError as e:
             done.append(Executed(s, False, error=str(e), called=False))
             return done, results, f"step {n} `{s.name}`: {e}."
-        r = registry.call(s.tool, args)
+        r = registry.call(s.tool, args, grounding=grounding)
         done.append(Executed(s, r.ok, r.value, r.error))
         if not r.ok:
             return done, results, f"step {n} `{s.name}` ({s.tool}): {r.error}."
@@ -462,6 +466,8 @@ def solve_toolplan(model: Model, request: str, registry: ToolRegistry, *,
     results: dict[str, Any] = {}
     plan: Optional[ToolPlan] = None
     answer: Optional[str] = None
+    # Provenance (harness.grounding): the request, context and notes, then every result.
+    ground = Grounding.from_texts([request, context, *notes]) if cfg.grounding else None
     for seg in range(cfg.max_segments):
         last_seg = seg + 1 == cfg.max_segments
         base = list(convo)
@@ -487,7 +493,8 @@ def solve_toolplan(model: Model, request: str, registry: ToolRegistry, *,
             if plan is not None and not issues:
                 issues = validate_toolplan(plan, registry, cfg.max_steps, known=results)
                 if not issues:
-                    executed, seg_results, err = execute_toolplan(plan, registry, reuse, prior=results)
+                    executed, seg_results, err = execute_toolplan(plan, registry, reuse, prior=results,
+                                                                  grounding=ground)
                     final = last_seg or not (cfg.segmented and plan.more)
                     if err:
                         issues, kind = [err], "exec_error"

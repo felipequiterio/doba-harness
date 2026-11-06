@@ -623,6 +623,12 @@
      }
     ],
     [
+     "find_contact",
+     {
+      "name": "Bruno"
+     }
+    ],
+    [
      "send_email",
      {
       "to": "bruno.lima@example.com",

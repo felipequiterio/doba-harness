@@ -121,14 +121,16 @@ def registry(w: dict[str, Any]) -> ToolRegistry:
     """The tools, bound to world `w`."""
     reg = ToolRegistry()
 
-    def tool(name: str, desc: str, props: dict[str, Any], required: list[str], write: bool = False):
+    def tool(name: str, desc: str, props: dict[str, Any], required: list[str], write: bool = False,
+             grounded: tuple[str, ...] = ()):
         def deco(fn: Callable[..., Any]) -> Callable[..., Any]:
             def run(**kw: Any) -> Any:
                 out = fn(**kw)
                 if write:
                     w["_writes"].append((name, kw))
                 return out
-            reg.register(Tool(name, desc, {"type": "object", "properties": props, "required": required}, run))
+            reg.register(Tool(name, desc, {"type": "object", "properties": props, "required": required}, run,
+                              grounded=grounded))
             return fn
         return deco
 
@@ -230,7 +232,8 @@ def registry(w: dict[str, Any]) -> ToolRegistry:
         return {"path": path, "chars": len(content)}
 
     @tool("send_email", "Send an email. `to` is one address or several separated by commas.",
-          {"to": S, "subject": S, "body": S}, ["to", "subject", "body"], write=True)
+          {"to": S, "subject": S, "body": S}, ["to", "subject", "body"], write=True,
+          grounded=("to",))    # an address must come from the request or a tool (harness.grounding)
     def send_email(to, subject, body):
         addrs = [a.strip() for a in to.split(",") if a.strip()]
         bad = [a for a in addrs if "@" not in a]

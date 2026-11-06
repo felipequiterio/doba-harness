@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Optional
 
 from . import calculator
+from .grounding import Grounding
 
 _JSON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,), "integer": (int,), "number": (int, float), "boolean": (bool,),
@@ -30,6 +31,7 @@ class Tool:
     description: str
     parameters: dict[str, Any]          # JSON schema, type "object"
     fn: Callable[..., Any]
+    grounded: tuple[str, ...] = ()      # args whose values must come from the request or a tool result
 
     def spec(self) -> dict[str, Any]:
         """Native tool spec (Ollama / OpenAI function-calling shape)."""
@@ -106,19 +108,28 @@ class ToolRegistry:
         chosen = self.tools.values() if names is None else (self.tools[n] for n in names)
         return [t.spec() for t in chosen]
 
-    def call(self, name: str, args: Any) -> ToolResult:
+    def call(self, name: str, args: Any, grounding: Optional[Grounding] = None) -> ToolResult:
+        """With `grounding`, a tool's `grounded` args are checked before it runs
+        (harness.grounding), and a successful result is added to what was seen."""
         tool = self.tools.get(name)
         if tool is None:
             return ToolResult(name, False, error=f"unknown tool `{name}`; available: {', '.join(self.tools) or 'none'}")
         errs = check_args(tool.parameters, args)
         if errs:
             return ToolResult(name, False, error="; ".join(errs))
+        if grounding is not None and tool.grounded:
+            err = grounding.check(tool.grounded, args)
+            if err:
+                return ToolResult(name, False, error=err)
         try:
-            return ToolResult(name, True, value=tool.fn(**args))
+            r = ToolResult(name, True, value=tool.fn(**args))
         except calculator.CalcError as e:
             return ToolResult(name, False, error=str(e))
         except Exception as e:
             return ToolResult(name, False, error=f"{type(e).__name__}: {e}")
+        if grounding is not None:
+            grounding.add(r.value)
+        return r
 
 
 def calculator_tool(constants: Optional[Mapping[str, float]] = None, name: str = "calc") -> Tool:

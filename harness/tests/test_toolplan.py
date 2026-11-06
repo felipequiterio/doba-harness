@@ -225,3 +225,57 @@ def test_plan_variants_in_solve_tools():
     m = ScriptedModel([json.dumps({"steps": []}), "Nothing to do."])
     res = solve_tools(m, "hi", reg, "plan_respond")
     assert res.ok and "more" not in m.calls[0]["format"]["properties"]
+
+
+# --- grounding -----------------------------------------------------------------
+
+from harness.grounding import Grounding, atoms  # noqa: E402
+
+
+def grounded_world():
+    state, reg = make_world()
+    reg.tools["send_email"].grounded = ("to",)
+    return state, reg
+
+
+def test_atoms_and_check():
+    assert atoms("a@x.com, b@y.com;c@z") == ["a@x.com", "b@y.com", "c@z"]
+    g = Grounding.from_texts(["email Ana"])
+    g.add([{"email": "Ana@X.com"}])
+    assert g.check(["to"], {"to": "ana@x.com"}) is None
+    err = g.check(["to"], {"to": "ana@x.com, rafa@x.com"})
+    assert "'rafa@x.com'" in err and "'ana@x.com'" not in err
+
+
+def test_react_cannot_email_an_invented_address():
+    state, reg = grounded_world()
+    script = [Reply(content="", tool_calls=[ToolCall("find_contact", {"name": "Rafa"})]),
+              Reply(content="", tool_calls=[ToolCall("send_email", {"to": "rafa@x.com", "body": "hi"})]),
+              "I could not find Rafa."]
+    m = ScriptedModel(script)
+    res = solve_tools(m, "email Rafa", reg, "react")
+    assert state["sent"] == [] and res.answer == "I could not find Rafa."
+    tool_msgs = [x["content"] for x in m.calls[2]["messages"] if x["role"] == "tool"]
+    assert "did not come from the request" in tool_msgs[-1]
+
+
+def test_an_address_from_the_request_or_a_result_is_allowed():
+    state, reg = grounded_world()
+    script = [Reply(content="", tool_calls=[ToolCall("send_email", {"to": "bo@y.com", "body": "hi"})]), "Sent."]
+    solve_tools(ScriptedModel(script), "email bo@y.com", reg, "react")
+    assert state["sent"] == [("bo@y.com", "hi")]
+    state, reg = grounded_world()
+    res = solve_toolplan(ScriptedModel([GOOD]), "email Ana", reg)        # via $who[0].email
+    assert res.ok and len(state["sent"]) == 1
+
+
+def test_a_plan_with_an_invented_address_is_repaired():
+    state, reg = grounded_world()
+    bad = plan([("mail", "send_email", {"to": "rafa@x.com", "body": "x"})])
+    fixed = plan([("who", "find_contact", {"name": "Rafa"})], "No contact named Rafa.")
+    m = ScriptedModel([bad, fixed])
+    res = solve_toolplan(m, "email Rafa", reg)
+    assert res.ok and state["sent"] == [] and "did not come from" in m.calls[1]["messages"][-1]["content"]
+    state, reg = grounded_world()
+    res = solve_toolplan(ScriptedModel([bad]), "email Rafa", reg, config=ToolPlanConfig(grounding=False))
+    assert res.ok and len(state["sent"]) == 1                            # off: old behaviour
