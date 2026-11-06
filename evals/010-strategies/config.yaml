@@ -42,6 +42,9 @@ react:                         # harness.react.ReactConfig (astro ReAct stages)
   max_tokens: 2048
 
 assistant:
+  # The prompt maps the next 7 weekday names to dates (harness.dates). Off for the
+  # first 010 runs (the model miscounted weekdays in 11 of ReAct's 21 failures).
+  calendar: true
   max_rounds: 10               # ReAct round cap (then one forced answer)
   react_max_tokens: 2048
   toolplan:                    # harness.toolplan.ToolPlanConfig

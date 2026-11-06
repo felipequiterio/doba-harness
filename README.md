@@ -169,7 +169,7 @@ truth. Findings (full per-eval detail in
 | **007** | Can it build a **multi-card** set and compose it? | **Yes** — builds correct 4–8-card sets that it composes *better* than terse hand cards; **card clarity beats canonical-ness** (a composed "official" formula misled the model where its own granular cards didn't) |
 | **008** | Does decomposition crack the "ceiling"? | **There is no ceiling** — `astro-031`, the cited 0/3 wall, solves **3/3** at adequate budget+turns; every "reasoning ceiling" was a **truncation/runaway** artifact. (Decomposition itself: *unproven* — the first harness was broken.) The real bottleneck is **harness budget + caps**, not reasoning depth |
 | **009** *(harness core)* | Does decomposition substitute for knowledge? | **No — knowledge drives it**: think-off harness, 38 problems: none 32% → BM25 cards 75% → oracle 87%. **The model picking cards from a catalogue** (81%) nearly matches oracle (82%) and beats BM25 by +16 pp; thinking lifts oracle to **99%** at ~25× the time |
-| **010** | ReAct vs plan-and-execute vs plan with a fallback? | Assistant requests: ReAct 77% vs plan 34% (+42 pp); a post-execution reply and replanning lift plan to 53%. Astro: plan 80% vs ReAct 72% (n.s.). Fallbacks on visible failure barely fire. |
+| **010** | ReAct vs plan-and-execute vs plan with a fallback? | Assistant requests: ReAct 92% vs plan 48% once the harness gives resolved weekdays and nudges empty replies (ReAct was 77% before). Plan variants stay near 50%. Astro: plan 80% vs ReAct 72% (n.s.). Fallbacks on visible failure barely fire. |
 
 Two refinements to the original thesis fell out of this: **conditional
 injection** (retrieve only when needed) and **conditional thinking** (deliberate

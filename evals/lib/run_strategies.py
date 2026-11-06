@@ -37,11 +37,12 @@ import argparse
 import json
 import statistics as st
 import time
+from datetime import date
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional
 
-from harness import Reply, ScriptedModel, ToolCall, Trace
+from harness import Reply, ScriptedModel, ToolCall, Trace, calendar_note
 from harness.program import ProgramConfig
 from harness.react import ReactConfig
 from harness.strategies import STRATEGIES as NUMERIC_STRATEGIES, solve_numeric
@@ -151,11 +152,15 @@ def run_astro(model: Any, problem: dict[str, Any], strategy: str, *, acfg: dict[
 
 
 def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: ToolPlanConfig,
-                  max_rounds: int, react_max_tokens: int) -> tuple[dict[str, Any], str]:
+                  max_rounds: int, react_max_tokens: int,
+                  calendar: bool = False) -> tuple[dict[str, Any], str]:
     w = world.new_world(task.get("world_patch"))
     reg = world.registry(w)
     tr = Trace()
-    notes = [f"Today is {world.NOW['weekday']} {world.NOW['date']}, {world.NOW['time']}."]
+    if calendar:     # harness.dates: resolved weekdays, no date arithmetic for the model
+        notes = [calendar_note(date.fromisoformat(world.NOW["date"]), time=world.NOW["time"])]
+    else:
+        notes = [f"Today is {world.NOW['weekday']} {world.NOW['date']}, {world.NOW['time']}."]
     res = solve_tools(model, task["request"], reg, strategy, plan=tcfg, max_rounds=max_rounds,
                       react_max_tokens=react_max_tokens, notes=notes, trace=tr)
     ok, failed = world.check(task, w, res.answer)
@@ -164,7 +169,8 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
         n_calls += len(res.plan.executed)
     if res.think_plan is not None:
         n_calls += len(res.think_plan.executed)
-    rec = {"kind": task["kind"], "observe": task["observe"], "status": res.status, "stages": res.stages,
+    rec = {"kind": task["kind"], "observe": task["observe"], "calendar": calendar,
+           "status": res.status, "stages": res.stages,
            "fallback_used": res.fallback_used, "plan_status": res.plan.status if res.plan else None,
            "plan_repairs": res.plan.n_repairs if res.plan else None,
            "plan_segments": res.plan.n_segments if res.plan else None,
@@ -317,7 +323,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                         m = assistant_stub(item) if args.stub else model
                         rec, log = run_assistant(m, item, strategy, tcfg=tcfg,
                                                  max_rounds=int(ac.get("max_rounds", 10)),
-                                                 react_max_tokens=int(ac.get("react_max_tokens", 2048)))
+                                                 react_max_tokens=int(ac.get("react_max_tokens", 2048)),
+                                                 calendar=bool(ac.get("calendar", False)))
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
                            "run_idx": run_idx, "model": "stub" if args.stub else cfg["local_model"]["model_name"],
                            **rec}

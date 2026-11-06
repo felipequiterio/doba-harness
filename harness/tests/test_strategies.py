@@ -114,3 +114,16 @@ def test_inputs_are_extracted_once_for_both_stages():
 def test_unknown_strategy():
     with pytest.raises(ValueError):
         solve_numeric(ScriptedModel(["x"]), "t", "vote")
+
+
+def test_an_empty_reply_is_nudged_once():
+    reg = ToolRegistry()
+    m = ScriptedModel(["", "Done."])
+    res = run_agent(m, reg, [{"role": "user", "content": "go"}])
+    assert res.content == "Done." and res.stopped_reason == "answered" and len(m.calls) == 2
+    assert "was empty" in m.calls[1]["messages"][-1]["content"]
+    m = ScriptedModel(["", ""])
+    res = run_agent(m, reg, [{"role": "user", "content": "go"}])
+    assert res.content == "" and len(m.calls) == 2
+    res = run_agent(ScriptedModel([""]), reg, [{"role": "user", "content": "go"}], empty_nudges=0)
+    assert res.stopped_reason == "answered"

@@ -11,7 +11,9 @@ that loop, with the eval lessons built in:
 - at the cap, one last call without tools forces an answer;
 - a `stop_tools` call (an `answer` / `finish` tool) ends the loop with its
   result as the answer, so a structured answer never has to be scraped out
-  of text.
+  of text;
+- an empty reply (no text, no tool call) is not an answer: the model is
+  nudged once to continue.
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ from .tools import ToolRegistry, ToolResult
 from .trace import Trace
 
 FINAL_NUDGE = "Tool budget used up. Answer now with what you have."
+EMPTY_NUDGE = ("Your last message was empty. Continue the request: call the next tool it needs, "
+               "or, if it is done, reply to the user.")
 
 
 @dataclass
@@ -44,9 +48,12 @@ class AgentResult:
 def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any]], *,
               max_rounds: int = 8, max_tokens: int = 2048, think: Optional[bool] = False,
               temperature: float = 0.2, stop_tools: Iterable[str] = (),
-              trace: Optional[Trace] = None) -> AgentResult:
+              empty_nudges: int = 1, trace: Optional[Trace] = None) -> AgentResult:
+    """`empty_nudges`: how many times an empty reply (no text, no tool call)
+    is answered with a nudge to continue instead of ending the loop."""
     trace = trace or Trace()
     stop = set(stop_tools)
+    nudges = 0
     msgs = [dict(m) for m in messages]
     results: list[ToolResult] = []
     num_ctx = getattr(model, "num_ctx", None)
@@ -64,6 +71,13 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
                                   for c in reply.tool_calls]
         msgs.append(turn)
         if not reply.tool_calls:
+            if not (reply.content or "").strip() and not reply.truncated and nudges < empty_nudges:
+                # An empty message is not an answer (010: ReAct stopped mid-task,
+                # after the lookups and before the email, in 3 of 3 runs).
+                nudges += 1
+                trace.event("empty_reply_nudge")
+                msgs.append({"role": "user", "content": EMPTY_NUDGE})
+                continue
             return AgentResult(reply.content, "truncated" if reply.truncated else "answered",
                                msgs, results, trace)
         for c in reply.tool_calls:

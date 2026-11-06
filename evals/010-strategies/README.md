@@ -107,6 +107,39 @@ reference to a step name it never used (`$events` after naming the step
 calendar, and long segment chains (4 segments: 0/7 correct). Native tool
 calls one at a time (`react`) stay the most reliable format for this model.
 
+### assistant, after two harness fixes
+
+Reviewing the failures (no model) found that the dataset checks were right
+and that 14 of ReAct's 21 failures had two harness-level causes:
+
+- **Weekday arithmetic (11).** Given only "Today is Tuesday 2026-11-10",
+  the model put "sexta" on 11-14 or 11-15. Every strategy failed the same
+  requests. Fix: `harness.dates.calendar_note`, which maps the next 7 weekday
+  names to dates in the prompt (`assistant.calendar: true`). A first
+  14-day version listed two Fridays, and the model then picked the later
+  one; with 7 days each name has one date.
+- **An empty reply taken as the answer (3).** In asst-024 ReAct found the
+  event and both contacts, then sent an empty message, which `run_agent`
+  accepted as final. Fix: an empty reply gets one nudge to continue. In
+  the rerun it fired on exactly those 3 runs, and all 3 then sent the email.
+
+| strategy | no calendar | 14-day calendar | **7-day calendar + nudge** |
+|---|---|---|---|
+| `plan` | 34% | 54% | 48% [32–63] |
+| **`react`** | 77% | 83% | **92% [82–100]** |
+| `adaptive` | 53% | 54% | 52% [36–69] |
+
+Paired against no calendar: react +16 pp [+1, +31], plan +13 pp [+4, +24],
+adaptive −1 pp. ReAct is now 39/39 on the requests that need no
+observation and 44/51 on those that do; react − plan is +44 pp [+29, +60].
+The 7 ReAct failures left are reasoning errors: an invented address after
+an empty contact search (asst-018, 3/3), a task due after the asked
+deadline included in the list (asst-021, 2), and searching notes instead
+of the calendar (asst-022, 2).
+
+Runs: `results/2026-11-06T13-20-12` (14 days), `results/2026-11-06T13-37-40`
+(7 days).
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |
@@ -129,6 +162,9 @@ formula.
    errors that matter look like successes.
 3. **Never let a plan write the reply before the results exist.** If plans
    are used for tools, `respond=True` should be the default.
-4. Next for the plan path on tools: a repair message that suggests the
-   closest step name for an unknown `$ref`, and routing by request type
-   (plan for fully specified computation, ReAct otherwise).
+4. **Read the failures before changing the strategy.** Half of ReAct's
+   errors were weekday arithmetic and an empty reply, both fixed in the
+   harness (77% → 92%), with no change of strategy. Give the model resolved
+   facts (dates, like inputs in 009) instead of asking it to compute them.
+5. For tools with this model, ReAct is the default (92% vs ~50% for any
+   plan variant). Plan stays the choice for fully specified computation.
