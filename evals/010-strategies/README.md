@@ -163,10 +163,25 @@ Rerun (`results/2026-11-06T14-27-24`, 7-day calendar + nudge + grounding):
   an email nobody asked for, and two malformed references.
 - On the plan path the refusal is caught, but the repaired plan still fails
   and the user gets **no reply at all** (asst-018 plan/adaptive: empty
-  answer). Fixed after this run, not measured yet: when a plan gives up,
-  one more call writes the reply from what ran and why it stopped
-  (`ToolPlanConfig.reply_on_failure`, on by default; skipped before a
-  fallback stage).
+  answer). Fixed: when a plan gives up, one more call writes the reply from
+  what ran and why it stopped (`ToolPlanConfig.reply_on_failure`, on by
+  default; skipped before a fallback stage).
+
+**Reply when the plan gives up** (`results/2026-11-06T14-49-24`, plan and
+adaptive only; ReAct does not use it):
+
+| strategy | before | with the give-up reply |
+|---|---|---|
+| `plan` | 46% | 42% [27–58] (−3 pp [−14, +8], noise) |
+| `adaptive` | 51% | **63% [48–78]** (+12 pp [+1, +23]) |
+
+38 of 180 runs gave up; all 38 now reply (before: 34 empty answers), and
+15 of them score correct. asst-018 is 6/6 ("Não foi possível enviar o
+email para Rafael. O sistema não encontrou nenhum contato…"), as are the
+impossible forecasts (asst-019, 025). Two replies still overclaim: asst-011
+calls a file it wrote "the task done", asst-015 says the event "is already"
+on Friday. Plan does not gain because its give-ups are on requests it
+fails either way (no tool call, wrong file). ReAct (92%) stays well ahead.
 
 ### astro (38 problems)
 
