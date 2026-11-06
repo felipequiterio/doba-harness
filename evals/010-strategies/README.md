@@ -358,6 +358,45 @@ the world's literal search tilts the result toward the 4B. A fair rerun
 needs a word-level `search_notes` / `search_events`, applied to every
 condition.
 
+#### Rerun with word-level search (the parity was an artifact)
+
+`assistant.search: words` (`lib.assistant_world`): `search_notes` /
+`search_events` match any content word (stopwords dropped, plural/prefix
+match), best matches first — like a real search box. Same 30 v3 requests,
+all four conditions rerun (360 runs; Gemini ~US$ 0.28).
+
+| | weak harness | strong harness |
+|---|---|---|
+| **qwen3.5:4b** | 73% [59–87] | **80% [66–92]** |
+| **Gemini 2.5 Flash** | 90% [77–100] | 92% [82–100] |
+
+- **The gap reopens:** 4B strong − Gemini weak −10 pp [−27, +6] (better/
+  worse/tie 2/7/21); Gemini strong − 4B strong +12 pp [−2, +28]. Not
+  significant at n=30, but every comparison now points the same way.
+- The literal search had cost Gemini +18 pp [+6, +32] (significant) and
+  the 4B +3 pp. The first table's parity came from that quirk.
+- **The harness helps the small model more:** +7 pp for the 4B (n.s.),
+  +2 pp for Gemini — the direction the thesis needs, at a size this set
+  cannot confirm.
+- **Where the 4B still loses** (Gemini 3/3 in each): date arithmetic
+  (asst-v3-21 "dia 18 + duas semanas" 0/3, asst-v3-16 meeting hours 0/3),
+  conditions (asst-v3-07 0/3) and refusals (asst-v3-30 0/3); mixed 11/15
+  vs 15/15.
+- **Where Gemini loses:** it asks the user instead of looking — asst-v3-04
+  ("put the wedding from the invitation in docs on the calendar") and
+  asst-v3-08 ("se o aluguel ainda está pendente…") with 0 tool calls, 0/6.
+  The 4B looks (3/3 and 0–2/3). A "look it up before asking" nudge would
+  likely help any model.
+- Gemini's claimed-but-not-done actions (asst-v3-10) did not recur with
+  word search (0 of 180 runs); they followed a failed literal search.
+
+**Read for the thesis, corrected:** with a realistic search, the 4B with
+this harness is ~10–12 pp below Gemini 2.5 Flash (80% vs 90–92%) on scoped
+assistant requests — close, not equal, and not better. The harness closes
+part of the gap (+7 pp), and what is left is concrete: date arithmetic,
+conditions and refusals. A date tool and a compliance check are the next
+harness work, measured against the same reference.
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |
