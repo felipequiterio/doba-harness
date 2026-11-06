@@ -140,12 +140,31 @@ of the calendar (asst-022, 2).
 Runs: `results/2026-11-06T13-20-12` (14 days), `results/2026-11-06T13-37-40`
 (7 days).
 
-**Grounding (added after these runs, not measured yet).** For asst-018's
-invented address, `send_email` now declares `grounded=("to",)`
-(`harness.grounding`): an address that is not in the request or in any
-tool result is refused before sending. asst-016's golden solution emailed
-Bruno without looking his address up; it now calls `find_contact` first
-(the checks are unchanged).
+**Grounding.** For asst-018's invented address, `send_email` now declares
+`grounded=("to",)` (`harness.grounding`): an address that is not in the
+request or in any tool result is refused before sending, with an error the
+model can act on. asst-016's golden solution emailed Bruno without looking
+his address up; it now calls `find_contact` first (checks unchanged).
+Rerun (`results/2026-11-06T14-27-24`, 7-day calendar + nudge + grounding):
+
+| strategy | before grounding | with grounding |
+|---|---|---|
+| `plan` | 48% | 46% [30–62] |
+| **`react`** | 92% | **92% [83–99]** |
+| `adaptive` | 52% | 51% [34–69] |
+
+- ReAct on asst-018: 0/3 → **3/3**. After the refusal it replies "Não
+  encontrei nenhum contato chamado Rafael" and sends nothing. Its overall
+  rate does not move because three other requests lost one run each
+  (asst-021, 024, 029) with no refusal involved: run-to-run noise.
+- **No false positives:** 17 refusals in 270 runs, every one an invented
+  value — `rafael@exemplo.com`, `bruno@example.com` (the real one is
+  `bruno.lima@`), `user@example.com` in four plans that were about to send
+  an email nobody asked for, and two malformed references.
+- On the plan path the refusal is caught, but the repaired plan still fails
+  and the user gets **no reply at all** (asst-018 plan/adaptive: empty
+  answer). Next fix there: when a plan gives up, still write a reply from
+  what ran and why it stopped.
 
 ### astro (38 problems)
 
