@@ -20,6 +20,7 @@ from dataclasses import replace
 from typing import Any, Callable, Optional
 
 from harness import Tool, ToolRegistry
+from harness.dates import date_tool
 from harness.tools import calculator_tool
 
 NOW = {"date": "2026-11-10", "time": "09:00", "weekday": "Tuesday (terça-feira)"}
@@ -150,11 +151,17 @@ CALC_NOTE = ("For any arithmetic (totals, differences, averages, durations), cal
              "expression and use its result; do not compute numbers yourself.")
 
 
+DATES_NOTE = ("For any date or time arithmetic (a date plus some days or weeks, days until a date, a "
+              "clock time plus a duration, total hours from start/end times), call `date_calc` and use "
+              "its result; do not compute dates or times yourself.")
+
 SEARCH_MODES = ("literal", "words")
 
 
-def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "literal") -> ToolRegistry:
+def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "literal",
+             dates: bool = False) -> ToolRegistry:
     """The tools, bound to world `w`. `calculator`: add `calc` (harness.tools.calculator_tool).
+    `dates`: add `date_calc` (harness.dates.date_tool).
     `search`: how search_notes / search_events match. "literal" (v1/v2/first v3 runs): the
     whole query must be a substring. "words": any content word matches, best matches first,
     like a real search box (Gemini queried whole phrases and got nothing on v3)."""
@@ -357,6 +364,8 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
 
     if calculator:
         reg.register(replace(calculator_tool(), description=CALC_DESC))
+    if dates:
+        reg.register(date_tool())
     return reg
 
 

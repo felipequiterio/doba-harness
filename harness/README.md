@@ -8,7 +8,7 @@ It gets ported to TypeScript once it is stable.
 
 | Module | What it does |
 |---|---|
-| `model.py` | `OllamaModel` (native `/api/chat`): JSON-schema `format` (constrained decoding), native `tools`, per-call `think`, `done_reason` (cut-off detection). `ScriptedModel` for tests and stubs. |
+| `model.py` | `OllamaModel` (native `/api/chat`): JSON-schema `format` (constrained decoding), native `tools`, per-call `think`, `done_reason` (cut-off detection). `OpenAIModel`: any OpenAI-compatible `/chat/completions` (OpenRouter, OpenAI, vLLM) for big-model reference runs; tool-call ids, retries, key from env or a key file. `ScriptedModel` for tests and stubs. |
 | `calculator.py` | Safe expression parser and evaluator. Static analysis (names, functions) runs before anything executes. Math failures become errors a model can act on. |
 | `tools.py` | `Tool` / `ToolRegistry`: typed JSON-schema arguments, native specs, argument checks, and failures returned as results. The calculator is the first tool. |
 | `program.py` | **plan → validate → execute → repair → answer**: the model writes `{"steps": [{"name", "expr"}], "answer"}`, the harness checks it statically, runs it deterministically, and sends back only the problems. |
@@ -21,7 +21,7 @@ It gets ported to TypeScript once it is stable.
 | `toolplan.py` | Plan-and-execute over tools: steps are tool calls whose args reference earlier results (`$who[0].email`, `{$who[0].name}`). Validated before running; on a tool error or a bad reference, repaired with the results so far. Unchanged steps that already ran are reused, so a repair never re-sends an email. Options: `respond` (the reply is written after the steps run, from their results) and `max_segments` (a plan may end with `"more": true`, see the results, and plan the rest). A plan that gives up still replies to the user with what was done and why (`reply_on_failure`). |
 | `toolstrategies.py` | `solve_tools(strategy=...)`: the same four strategies for tool requests, plus `plan_respond` and `adaptive` (respond + segments). |
 | `grounding.py` | Provenance: a tool's `grounded` args (e.g. `send_email.to`) must hold values the model was given (the request or an earlier tool result). An invented address is refused before the call, with an error the model can act on. On in `run_agent` and `solve_toolplan`. |
-| `dates.py` | `calendar_note(today)`: this week and next week, one labelled line each, every date with its weekday (PT + EN), plus the rule that a date the user states wins. The model copies dates instead of computing them. |
+| `dates.py` | `calendar_note(today)`: this week and next week, one labelled line each, every date with its weekday (PT + EN), plus the rule that a date the user states wins. The model copies dates instead of computing them. `date_calc` / `date_tool()`: one expression over dates, clock times and durations (`2026-11-18 + 2w`, `2026-12-04 - 2026-11-10`, `18:40 + 1h35`, `(10:30 - 09:00) + (16:15 - 14:00)`) as a tool. |
 | `trace.py` | Per call: tokens, latency, why it stopped, and context used vs `num_ctx`. Per run: events (rejected plans, repairs). |
 
 ```python

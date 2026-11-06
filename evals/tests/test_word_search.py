@@ -11,6 +11,7 @@ from harness.grounding import Grounding
 from lib import assistant_world as W
 
 V3 = json.loads(Path("datasets/assistant/v3-heldout.json").read_text())
+V4 = json.loads(Path("datasets/assistant/v4-heldout.json").read_text())
 
 
 def test_word_score_drops_stopwords_and_matches_plurals():
@@ -31,8 +32,8 @@ def test_literal_is_the_default_and_words_finds_phrases():
         W.registry(w, search="fuzzy")
 
 
-@pytest.mark.parametrize("task", V3, ids=[t["id"] for t in V3])
-def test_v3_golden_passes_with_word_search(task):
+@pytest.mark.parametrize("task", V3 + V4, ids=[t["id"] for t in V3 + V4])
+def test_v3_v4_golden_passes_with_word_search(task):
     w = W.new_world(task.get("world_patch"))
     reg = W.registry(w, search="words")
     g = Grounding.from_texts([task["request"]])

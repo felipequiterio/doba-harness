@@ -88,3 +88,19 @@ def test_v3_shape():
 @pytest.mark.parametrize("task", V3, ids=[t["id"] for t in V3])
 def test_v3_golden_passes_grounded_and_doing_nothing_fails(task):
     test_heldout_golden_passes_grounded_and_doing_nothing_fails(task)
+
+
+# --- the third held-out set (v4): written blind to the v1/v2/v3 results -------
+
+V4 = json.loads(Path("datasets/assistant/v4-heldout.json").read_text())
+
+
+def test_v4_shape():
+    assert len(V4) == 30 and len({t["id"] for t in V4}) == 30
+    earlier = {t["request"] for t in TASKS} | {t["request"] for t in HELDOUT} | {t["request"] for t in V3}
+    assert not {t["request"] for t in V4} & earlier
+
+
+@pytest.mark.parametrize("task", V4, ids=[t["id"] for t in V4])
+def test_v4_golden_passes_grounded_and_doing_nothing_fails(task):
+    test_heldout_golden_passes_grounded_and_doing_nothing_fails(task)

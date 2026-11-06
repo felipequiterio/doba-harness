@@ -54,3 +54,23 @@ def test_weak_does_not_nudge_an_empty_reply():
 def test_weak_is_react_only():
     with pytest.raises(ValueError):
         run(ScriptedModel(["x"]), weak=True, strategy="plan")
+
+
+def test_date_tool_is_offered_with_a_note_and_dropped_by_the_weak_harness():
+    task = V3["asst-v3-21"]
+    m = ScriptedModel([
+        Reply(content="", tool_calls=[ToolCall("date_calc", {"expr": "2026-11-18 + 2w"})]),
+        Reply(content="", tool_calls=[ToolCall("create_event", {"title": "Levar mãe no aeroporto",
+                                                                "date": "2026-12-02", "start": "06:00",
+                                                                "end": "08:00"})]),
+        "Bloqueei quarta, 02/12, das 6h às 8h."])
+    rec, log = R.run_assistant(m, task, "react", tcfg=ToolPlanConfig(), max_rounds=6, react_max_tokens=256,
+                               calendar=True, dates=True, search="words")
+    assert rec["answer_correct"], rec["failed_checks"]
+    assert rec["date_tool"] is True and rec["search"] == "words"
+    assert "date_calc" in m.calls[0]["messages"][1]["content"]
+    assert "<- 2026-12-02 (quarta / Wednesday)" in log
+    m = ScriptedModel(["x"])
+    rec, _ = R.run_assistant(m, task, "react", tcfg=ToolPlanConfig(), max_rounds=2, react_max_tokens=64,
+                             dates=True, weak=True)
+    assert rec["date_tool"] is False and "date_calc" not in [t["function"]["name"] for t in m.calls[0]["tools"]]

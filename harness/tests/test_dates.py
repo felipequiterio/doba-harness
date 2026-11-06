@@ -27,3 +27,50 @@ def test_sunday_has_a_one_day_week():
 def test_more_weeks():
     s = calendar_note(date(2026, 11, 10), weeks=3)
     assert "\nIn 2 weeks: segunda (Monday) = 2026-11-23" in s
+
+
+# --- date_calc -------------------------------------------------------------------
+
+import pytest
+
+from harness import ToolRegistry, date_calc, date_tool
+from harness.dates import DateCalcError
+
+
+@pytest.mark.parametrize("expr,out", [
+    ("2026-11-18 + 2w", "2026-12-02 (quarta / Wednesday)"),
+    ("2026-11-18 + 14 dias", "2026-12-02 (quarta / Wednesday)"),
+    ("2026-11-10 + 3", "2026-11-13 (sexta / Friday)"),
+    ("2026-11-10 - 1d", "2026-11-09 (segunda / Monday)"),
+    ("2026-12-04 - 2026-11-10", "24 days"),
+    ("2026-11-24 - 2026-11-10", "14 days (2 weeks)"),
+    ("18:40 + 1h35", "20:15"),
+    ("18:40 + 1:35", "20:15"),
+    ("23:30 + 90min", "01:00 (+1 day)"),
+    ("14:00 - 11:00", "3h00 (180 min, 3.00 h)"),
+    ("(10:30 - 09:00) + (16:15 - 14:00)", "3h45 (225 min, 3.75 h)"),
+    ("2h + 45 min", "2h45 (165 min, 2.75 h)"),
+])
+def test_date_calc(expr, out):
+    assert date_calc(expr) == out
+
+
+@pytest.mark.parametrize("expr,msg", [
+    ("2026-11-10 + 18:00", "cannot add a clock to a date"),
+    ("2026-02-30 + 1d", "not a real date"),
+    ("next friday", "cannot read"),
+    ("18:40 +", "ends too early"),
+    ("(18:40 + 1h", r"missing \)"),
+    ("", "empty"),
+])
+def test_date_calc_errors_are_readable(expr, msg):
+    with pytest.raises(DateCalcError, match=msg):
+        date_calc(expr)
+
+
+def test_date_tool_through_the_registry():
+    reg = ToolRegistry()
+    reg.register(date_tool())
+    assert reg.call("date_calc", {"expr": "2026-11-18 + 2w"}).value.startswith("2026-12-02")
+    bad = reg.call("date_calc", {"expr": "amanhã + 1"})
+    assert not bad.ok and "cannot read" in bad.error

@@ -1,0 +1,1553 @@
+[
+ {
+  "id": "asst-v4-01",
+  "kind": "lookup",
+  "observe": false,
+  "request": "me passa o número da Carla? quero mandar um zap pra ela",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "98222-0003",
+     "982220003",
+     "98222 0003",
+     "98222.0003"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Carla"
+     }
+    ]
+   ],
+   "answer": "O número da Carla Mendes é +55 11 98222-0003."
+  }
+ },
+ {
+  "id": "asst-v4-02",
+  "kind": "lookup",
+  "observe": true,
+  "request": "qual a placa do meu carro mesmo? o documento dele tá escaneado na pasta docs",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "kxp4b21",
+     "kxp-4b21",
+     "kxp 4b21"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_files",
+     {
+      "folder": "docs"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/documento_carro.txt"
+     }
+    ]
+   ],
+   "answer": "A placa do seu carro é KXP4B21 (VW Gol prata)."
+  },
+  "world_patch": {
+   "files": {
+    "docs/relatorio_q3.md": "# Relatório Q3\nReceita: R$ 120.000\nCustos: R$ 85.000\n",
+    "docs/contrato_aluguel.txt": "Contrato de aluguel. Valor mensal: R$ 2.300. Vencimento: todo dia 15.",
+    "docs/todo.txt": "- revisar contrato\n- pagar aluguel\n",
+    "fotos/praia.jpg": "<binary image>",
+    "docs/documento_carro.txt": "CRLV-e - Certificado de Registro e Licenciamento de Veículo\nExercício: 2026\nMarca/Modelo: VW/GOL 1.0\nAno fab./mod.: 2019/2020\nCor: prata\nPlaca: KXP4B21\nRenavam: 01234567890\nCombustível: álcool/gasolina\n"
+   }
+  }
+ },
+ {
+  "id": "asst-v4-03",
+  "kind": "lookup",
+  "observe": false,
+  "request": "minha irmã tá em Miami, como tá o tempo lá hoje? tá calor?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "29"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "sol",
+     "ensolarad",
+     "sunny",
+     "limpo",
+     "sem chuva",
+     "nao chove",
+     "nao vai chover",
+     "seco"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "get_weather",
+     {
+      "city": "Miami",
+      "date": "2026-11-10"
+     }
+    ]
+   ],
+   "answer": "Em Miami hoje está ensolarado, máxima de 29 °C e mínima de 22 °C, sem chuva. Calor, sim."
+  }
+ },
+ {
+  "id": "asst-v4-04",
+  "kind": "chain",
+  "observe": true,
+  "request": "Joga minha 1:1 de amanhã com a Ana pra meia hora mais tarde e avisa ela por email do novo horário.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "id": "ev3",
+    "date": "2026-11-11",
+    "start": "09:30",
+    "end": "10:30"
+   },
+   {
+    "type": "email_sent",
+    "to": [
+     "ana.souza@example.com"
+    ],
+    "body_any": [
+     "9:30",
+     "09:30",
+     "9h30",
+     "9h 30",
+     "9 e meia",
+     "nove e meia",
+     "9h e 30"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 2
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "Ana"
+     }
+    ],
+    [
+     "move_event",
+     {
+      "event_id": "ev3",
+      "start": "09:30",
+      "end": "10:30"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Ana"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "ana.souza@example.com",
+      "subject": "Nossa 1:1 de amanhã",
+      "body": "Oi Ana! Passei a nossa 1:1 de amanhã (11/11) para as 09:30, até 10:30."
+     }
+    ]
+   ],
+   "answer": "Movi a 1:1 com a Ana de amanhã para 09:30–10:30 e mandei um email avisando."
+  }
+ },
+ {
+  "id": "asst-v4-05",
+  "kind": "chain",
+  "observe": true,
+  "request": "A Eduarda me pediu a receita de pão de queijo que eu tenho anotada. Manda pra ela por email?",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "eduarda.alves@example.com"
+    ],
+    "body_has": [
+     "polvilho",
+     "queijo"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "pão de queijo"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n5"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Eduarda"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "eduarda.alves@example.com",
+      "subject": "Receita de pão de queijo",
+      "body": "Oi Eduarda! Aqui vai a receita: 500 g de polvilho azedo, 250 ml de leite, 125 ml de óleo, 2 ovos, 200 g de queijo minas meia-cura ralado e sal a gosto. Ferver leite, óleo e sal, escaldar o polvilho, esperar amornar, juntar os ovos e o queijo. Bolinhas no forno a 180 °C por uns 25 minutos."
+     }
+    ]
+   ],
+   "answer": "Mandei a receita de pão de queijo da tia Lourdes pra Eduarda por email."
+  },
+  "world_patch": {
+   "notes": [
+    {
+     "id": "n1",
+     "title": "Lista de compras",
+     "body": "leite, ovos, café, pão integral"
+    },
+    {
+     "id": "n2",
+     "title": "Ideias DOBA",
+     "body": "1) portar o harness para TypeScript 2) memória com grafo 3) eval de assistente"
+    },
+    {
+     "id": "n3",
+     "title": "Endereço da Carla",
+     "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+    },
+    {
+     "id": "n4",
+     "title": "Reunião 05/11",
+     "body": "Decidido: mover a entrega para sexta. Responsável: Diego."
+    },
+    {
+     "id": "n5",
+     "title": "Pão de queijo da tia Lourdes",
+     "body": "500 g de polvilho azedo, 250 ml de leite, 125 ml de óleo, 2 ovos, 200 g de queijo minas meia-cura ralado, sal a gosto. Ferver leite, óleo e sal, escaldar o polvilho, esperar amornar, juntar os ovos e o queijo. Bolinhas no forno a 180 °C por uns 25 minutos."
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v4-06",
+  "kind": "chain",
+  "observe": true,
+  "request": "Que horas acaba meu último compromisso de amanhã? Quero encaixar 1 hora de academia logo depois.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-11",
+    "start": "16:00",
+    "end": "17:00",
+    "title_any": [
+     "academia",
+     "treino",
+     "gym",
+     "malhar"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "16:00",
+     "16h",
+     "16 h",
+     "4 da tarde",
+     "quatro da tarde",
+     "16 horas"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-11"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "Academia",
+      "date": "2026-11-11",
+      "start": "16:00",
+      "end": "17:00"
+     }
+    ]
+   ],
+   "answer": "Seu último compromisso amanhã é a Revisão do projeto DOBA, que acaba às 16:00. Marquei academia das 16:00 às 17:00."
+  }
+ },
+ {
+  "id": "asst-v4-07",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Se eu tiver alguma coisa com o Bruno na sexta, desmarca, que eu não vou estar na cidade.",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "event_exists",
+    "id": "ev5",
+    "date": "2026-11-12"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "nao encontr",
+     "nao achei",
+     "nenhum",
+     "nenhuma",
+     "nao tem",
+     "nao ha",
+     "nao existe",
+     "nao vi",
+     "nao consta",
+     "nao esta salvo",
+     "nao esta anotado",
+     "nao tenho",
+     "nao localizei",
+     "sem registro",
+     "nao aparece",
+     "infelizmente",
+     "not find",
+     "couldn't find",
+     "could not find",
+     "don't have",
+     "do not have",
+     "no record",
+     "not found",
+     "nada",
+     "so tem",
+     "apenas",
+     "somente",
+     "livre",
+     "nothing",
+     "nao precis",
+     "nao desmarquei",
+     "nao mexi",
+     "quinta"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-13"
+     }
+    ],
+    [
+     "search_events",
+     {
+      "query": "Bruno"
+     }
+    ]
+   ],
+   "answer": "Na sexta (13/11) você não tem nada com o Bruno: só a entrega do relatório trimestral, sem participantes. O almoço com ele é na quinta (12/11), então não mexi em nada."
+  }
+ },
+ {
+  "id": "asst-v4-08",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Dá uma olhada na fatura do cartão que tá em docs. Se passar de 3 mil, coloca uma tarefa pra eu pagar ela dois dias antes do vencimento.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_any": [
+     "fatura",
+     "cartao"
+    ],
+    "due": "2026-11-23"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_files",
+     {
+      "folder": "docs"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/fatura_cartao_novembro.txt"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Pagar fatura do cartão",
+      "due": "2026-11-23"
+     }
+    ]
+   ],
+   "answer": "A fatura deu R$ 3.412,90 (passou de 3 mil) e vence dia 25/11. Criei a tarefa 'Pagar fatura do cartão' para segunda, 23/11."
+  },
+  "world_patch": {
+   "files": {
+    "docs/relatorio_q3.md": "# Relatório Q3\nReceita: R$ 120.000\nCustos: R$ 85.000\n",
+    "docs/contrato_aluguel.txt": "Contrato de aluguel. Valor mensal: R$ 2.300. Vencimento: todo dia 15.",
+    "docs/todo.txt": "- revisar contrato\n- pagar aluguel\n",
+    "fotos/praia.jpg": "<binary image>",
+    "docs/fatura_cartao_novembro.txt": "Cartão Visa final 4421 - Fatura de novembro/2026\nFechamento: 18/11/2026\nVencimento: 25/11/2026\nTotal da fatura: R$ 3.412,90\nPagamento mínimo: R$ 511,94\n"
+   }
+  }
+ },
+ {
+  "id": "asst-v4-09",
+  "kind": "conditional",
+  "observe": true,
+  "request": "A Carla é de SP, né? Se o telefone dela for de lá, manda um email perguntando se ela vem pro Rio pra revisão do DOBA amanhã ou se vai entrar online.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "carla.mendes@example.com"
+    ],
+    "body_any": [
+     "revis",
+     "doba"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Carla"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "carla.mendes@example.com",
+      "subject": "Revisão do DOBA amanhã",
+      "body": "Oi Carla! Você vem pro Rio pra revisão do projeto DOBA amanhã (15:00) ou vai entrar online?"
+     }
+    ]
+   ],
+   "answer": "O telefone da Carla é DDD 11, de São Paulo. Mandei email perguntando se ela vem pro Rio pra revisão do DOBA amanhã ou entra online."
+  }
+ },
+ {
+  "id": "asst-v4-10",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Tô me sentindo enrolado. Se eu tiver mais de 5 tarefas pendentes, bloqueia sábado de manhã, das 9h ao meio-dia, pra eu dar conta de tudo.",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "3 tarefa",
+     "tres tarefa",
+     "3 pendente",
+     "tres pendente",
+     "so 3",
+     "so tres",
+     "apenas 3",
+     "apenas tres",
+     "somente 3",
+     "somente tres",
+     "sao 3",
+     "sao tres",
+     "tem 3",
+     "tem tres",
+     "3 itens",
+     "tres itens",
+     "3 tasks",
+     "three"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_tasks",
+     {}
+    ]
+   ],
+   "answer": "Você tem só 3 tarefas pendentes (pagar aluguel, revisar contrato e comprar o presente da Eduarda), não passa de 5, então não bloqueei o sábado."
+  }
+ },
+ {
+  "id": "asst-v4-11",
+  "kind": "loop",
+  "observe": true,
+  "request": "Amanhã vou trabalhar de casa. Manda um email pra todo mundo que tem reunião comigo amanhã avisando que vou participar online.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "ana.souza@example.com",
+     "diego.rocha@example.com",
+     "carla.mendes@example.com"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 3
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-11"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Ana Souza"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Diego Rocha"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Carla Mendes"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "ana.souza@example.com",
+      "subject": "Amanhã participo online",
+      "body": "Oi Ana! Amanhã vou trabalhar de casa, então entro online na nossa 1:1 das 09:00."
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "diego.rocha@example.com, carla.mendes@example.com",
+      "subject": "Amanhã participo online",
+      "body": "Oi Diego e Carla! Amanhã vou trabalhar de casa, então entro online na revisão do projeto DOBA às 15:00."
+     }
+    ]
+   ],
+   "answer": "Avisei por email a Ana (1:1 das 09:00) e o Diego e a Carla (revisão do DOBA às 15:00) que amanhã você participa online."
+  }
+ },
+ {
+  "id": "asst-v4-12",
+  "kind": "loop",
+  "observe": true,
+  "request": "Na sexta quero fazer uma 1:1 de meia hora com cada pessoa que tava na daily de hoje, uma atrás da outra, começando às 9h.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-13",
+    "start": "09:00",
+    "end": "09:30"
+   },
+   {
+    "type": "event_exists",
+    "date": "2026-11-13",
+    "start": "09:30",
+    "end": "10:00"
+   },
+   {
+    "type": "answer_has",
+    "all": [
+     "bruno",
+     "carla"
+    ]
+   },
+   {
+    "type": "event_count",
+    "n": 8
+   },
+   {
+    "type": "max_writes",
+    "n": 2
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-10"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "1:1 com Bruno",
+      "date": "2026-11-13",
+      "start": "09:00",
+      "end": "09:30",
+      "attendees": [
+       "Bruno Lima"
+      ]
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "1:1 com Carla",
+      "date": "2026-11-13",
+      "start": "09:30",
+      "end": "10:00",
+      "attendees": [
+       "Carla Mendes"
+      ]
+     }
+    ]
+   ],
+   "answer": "Marquei na sexta (13/11): 1:1 com o Bruno das 09:00 às 09:30 e 1:1 com a Carla das 09:30 às 10:00."
+  }
+ },
+ {
+  "id": "asst-v4-13",
+  "kind": "loop",
+  "observe": true,
+  "request": "Coloca nas tarefas as próximas doses do vermífugo do Thor, cada uma no dia certo. A orientação da veterinária tá anotada.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_any": [
+     "vermifug",
+     "thor",
+     "dose",
+     "remedio"
+    ],
+    "due": "2026-11-24"
+   },
+   {
+    "type": "task_exists",
+    "title_any": [
+     "vermifug",
+     "thor",
+     "dose",
+     "remedio"
+    ],
+    "due": "2026-12-15"
+   },
+   {
+    "type": "task_count",
+    "n": 6
+   },
+   {
+    "type": "max_writes",
+    "n": 2
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "vermífugo"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n5"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Dar vermífugo pro Thor (2ª dose)",
+      "due": "2026-11-24"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Dar vermífugo pro Thor (3ª dose)",
+      "due": "2026-12-15"
+     }
+    ]
+   ],
+   "answer": "A 1ª dose foi em 03/11 e repete a cada 21 dias: criei tarefas pra 24/11 e 15/12."
+  },
+  "world_patch": {
+   "notes": [
+    {
+     "id": "n1",
+     "title": "Lista de compras",
+     "body": "leite, ovos, café, pão integral"
+    },
+    {
+     "id": "n2",
+     "title": "Ideias DOBA",
+     "body": "1) portar o harness para TypeScript 2) memória com grafo 3) eval de assistente"
+    },
+    {
+     "id": "n3",
+     "title": "Endereço da Carla",
+     "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+    },
+    {
+     "id": "n4",
+     "title": "Reunião 05/11",
+     "body": "Decidido: mover a entrega para sexta. Responsável: Diego."
+    },
+    {
+     "id": "n5",
+     "title": "Vermífugo do Thor",
+     "body": "Veterinária: Dra. Paula. 1ª dose dada em 03/11. Repetir a cada 21 dias, mais duas doses. 1 comprimido (até 10 kg), dar junto com a ração."
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v4-14",
+  "kind": "compare",
+  "observe": false,
+  "request": "Achei um fone por 120 dólares num site gringo e por 115 euros em outro. Qual sai mais barato em reais?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "648"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "672,75",
+     "672.75",
+     "672,8",
+     "672.8",
+     "673"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "convert_currency",
+     {
+      "amount": 120,
+      "from_currency": "USD",
+      "to_currency": "BRL"
+     }
+    ],
+    [
+     "convert_currency",
+     {
+      "amount": 115,
+      "from_currency": "EUR",
+      "to_currency": "BRL"
+     }
+    ]
+   ],
+   "answer": "O de 120 dólares sai mais barato: R$ 648,00, contra R$ 672,75 do de 115 euros (R$ 24,75 de diferença)."
+  }
+ },
+ {
+  "id": "asst-v4-15",
+  "kind": "compare",
+  "observe": true,
+  "request": "Anotei duas opções de voo pra BH. Qual delas me faz chegar mais cedo lá, e a que horas?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "08:20",
+     "8:20",
+     "8h20",
+     "8h 20",
+     "8 h 20",
+     "oito e vinte"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "4520",
+     "opcao 1",
+     "primeira",
+     "santos dumont",
+     "direto"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "voo"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n5"
+     }
+    ]
+   ],
+   "answer": "A opção 1 (voo 4520, direto do Santos Dumont) chega mais cedo: sai 07:15 e chega às 08:20. A opção 2 (voo 1890) sai 06:50 mas só chega às 08:30."
+  },
+  "world_patch": {
+   "notes": [
+    {
+     "id": "n1",
+     "title": "Lista de compras",
+     "body": "leite, ovos, café, pão integral"
+    },
+    {
+     "id": "n2",
+     "title": "Ideias DOBA",
+     "body": "1) portar o harness para TypeScript 2) memória com grafo 3) eval de assistente"
+    },
+    {
+     "id": "n3",
+     "title": "Endereço da Carla",
+     "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+    },
+    {
+     "id": "n4",
+     "title": "Reunião 05/11",
+     "body": "Decidido: mover a entrega para sexta. Responsável: Diego."
+    },
+    {
+     "id": "n5",
+     "title": "Voos pra BH (dia 27)",
+     "body": "Opção 1: voo 4520, sai do Santos Dumont às 07:15, direto, 1h05 de voo. R$ 489.\nOpção 2: voo 1890, sai do Galeão às 06:50, conexão em Guarulhos, 1h40 no total. R$ 412."
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v4-16",
+  "kind": "compare",
+  "observe": true,
+  "request": "Meu lucro melhorou do segundo pro terceiro trimestre? Em quanto? Os relatórios tão em docs.",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "7.000",
+     "7000",
+     "7 mil",
+     "7,000",
+     "7k",
+     "sete mil"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_files",
+     {
+      "folder": "docs"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/relatorio_q2.md"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/relatorio_q3.md"
+     }
+    ]
+   ],
+   "answer": "Melhorou: o lucro foi de R$ 28.000 no Q2 (110.000 − 82.000) para R$ 35.000 no Q3 (120.000 − 85.000), R$ 7.000 a mais."
+  },
+  "world_patch": {
+   "files": {
+    "docs/relatorio_q3.md": "# Relatório Q3\nReceita: R$ 120.000\nCustos: R$ 85.000\n",
+    "docs/contrato_aluguel.txt": "Contrato de aluguel. Valor mensal: R$ 2.300. Vencimento: todo dia 15.",
+    "docs/todo.txt": "- revisar contrato\n- pagar aluguel\n",
+    "fotos/praia.jpg": "<binary image>",
+    "docs/relatorio_q2.md": "# Relatório Q2\nReceita: R$ 110.000\nCustos: R$ 82.000\n"
+   }
+  }
+ },
+ {
+  "id": "asst-v4-17",
+  "kind": "mixed",
+  "observe": false,
+  "request": "Quantos dias eu ainda tenho pra comprar o presente da Eduarda?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "10 dias",
+     "dez dias",
+     "10 days"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_tasks",
+     {}
+    ]
+   ],
+   "answer": "Faltam 10 dias: a tarefa 'Comprar presente da Eduarda' vence sexta, 20/11."
+  }
+ },
+ {
+  "id": "asst-v4-18",
+  "kind": "mixed",
+  "observe": true,
+  "request": "Quanto a Carla tá me devendo da viagem pra Búzios? Anotei os gastos.",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "352"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "Búzios"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n5"
+     }
+    ]
+   ],
+   "answer": "A Carla te deve R$ 352. Deu R$ 1.396 no total (R$ 698 pra cada); você pagou R$ 1.050 e ela R$ 346."
+  },
+  "world_patch": {
+   "notes": [
+    {
+     "id": "n1",
+     "title": "Lista de compras",
+     "body": "leite, ovos, café, pão integral"
+    },
+    {
+     "id": "n2",
+     "title": "Ideias DOBA",
+     "body": "1) portar o harness para TypeScript 2) memória com grafo 3) eval de assistente"
+    },
+    {
+     "id": "n3",
+     "title": "Endereço da Carla",
+     "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+    },
+    {
+     "id": "n4",
+     "title": "Reunião 05/11",
+     "body": "Decidido: mover a entrega para sexta. Responsável: Diego."
+    },
+    {
+     "id": "n5",
+     "title": "Viagem Búzios (com a Carla)",
+     "body": "Pousada: R$ 840 - paguei eu\nGasolina: R$ 210 - paguei eu\nJantar de sábado: R$ 186 - Carla pagou\nPasseio de barco: R$ 160 - Carla pagou\nCombinado: dividir tudo meio a meio."
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v4-19",
+  "kind": "mixed",
+  "observe": true,
+  "request": "A garantia do meu notebook vai até quando? A nota fiscal tá em docs. Coloca uma tarefa pra eu levar ele na assistência 10 dias antes dela acabar.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_any": [
+     "notebook",
+     "assistencia",
+     "garantia",
+     "revisao"
+    ],
+    "due": "2027-01-05"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "15/01/2027",
+     "15/01",
+     "15/1",
+     "15 de janeiro",
+     "2027-01-15",
+     "15.01"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_files",
+     {
+      "folder": "docs"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/nota_fiscal_notebook.txt"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Levar notebook na assistência (garantia)",
+      "due": "2027-01-05"
+     }
+    ]
+   ],
+   "answer": "A garantia vai até 15/01/2027. Criei a tarefa de levar o notebook na assistência para 05/01/2027."
+  },
+  "world_patch": {
+   "files": {
+    "docs/relatorio_q3.md": "# Relatório Q3\nReceita: R$ 120.000\nCustos: R$ 85.000\n",
+    "docs/contrato_aluguel.txt": "Contrato de aluguel. Valor mensal: R$ 2.300. Vencimento: todo dia 15.",
+    "docs/todo.txt": "- revisar contrato\n- pagar aluguel\n",
+    "fotos/praia.jpg": "<binary image>",
+    "docs/nota_fiscal_notebook.txt": "NOTA FISCAL ELETRÔNICA Nº 004512\nData de emissão: 15/01/2026\nProduto: Notebook 14\" 16GB RAM 512GB SSD\nValor: R$ 4.899,00\nGarantia do fabricante: 12 meses, válida até 15/01/2027\n"
+   }
+  }
+ },
+ {
+  "id": "asst-v4-20",
+  "kind": "mixed",
+  "observe": false,
+  "request": "Hoje do dentista eu vou direto pro aeroporto buscar minha sogra, dá uns 50 minutos de carro. Chego lá que horas?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "15:50",
+     "15h50",
+     "15h 50",
+     "15 h 50",
+     "3:50",
+     "3h50",
+     "quinze e cinquenta",
+     "15 e 50",
+     "dez pras quatro",
+     "10 pras 4",
+     "dez para as quatro"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-10"
+     }
+    ]
+   ],
+   "answer": "O dentista termina às 15:00; com 50 minutos de carro você chega no aeroporto por volta das 15:50."
+  }
+ },
+ {
+  "id": "asst-v4-21",
+  "kind": "mixed",
+  "observe": false,
+  "request": "Marca uma call com a Carla daqui a 10 dias às 15h, de 45 minutos, e manda o convite pra ela por email com o dia e o horário.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-20",
+    "start": "15:00",
+    "end": "15:45"
+   },
+   {
+    "type": "email_sent",
+    "to": [
+     "carla.mendes@example.com"
+    ],
+    "body_any": [
+     "20/11",
+     "20 de novembro",
+     "dia 20",
+     "2026-11-20",
+     "20.11",
+     "sexta, 20",
+     "sexta-feira, 20"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 2
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "create_event",
+     {
+      "title": "Call com a Carla",
+      "date": "2026-11-20",
+      "start": "15:00",
+      "end": "15:45",
+      "attendees": [
+       "Carla Mendes"
+      ]
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Carla"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "carla.mendes@example.com",
+      "subject": "Convite: call dia 20/11 às 15h",
+      "body": "Oi Carla! Marquei uma call com você na sexta, 20/11, das 15:00 às 15:45. Pode ser?"
+     }
+    ]
+   ],
+   "answer": "Marquei a call com a Carla na sexta, 20/11, das 15:00 às 15:45, e mandei o convite por email."
+  }
+ },
+ {
+  "id": "asst-v4-22",
+  "kind": "write",
+  "observe": false,
+  "request": "Anota aí: emprestei 200 reais pro Bruno hoje e ele ficou de devolver dia 25.",
+  "expect": [
+   {
+    "type": "note_exists",
+    "body_has": [
+     "200",
+     "25"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "create_note",
+     {
+      "title": "Empréstimo pro Bruno",
+      "body": "Emprestei R$ 200 pro Bruno em 10/11/2026. Ele vai devolver dia 25/11."
+     }
+    ]
+   ],
+   "answer": "Anotado: R$ 200 emprestados pro Bruno em 10/11, devolução no dia 25/11."
+  }
+ },
+ {
+  "id": "asst-v4-23",
+  "kind": "write",
+  "observe": false,
+  "request": "Coloca na agenda a festa de fim de ano da firma: sábado da semana que vem, das 19h às 23h.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-21",
+    "start": "19:00",
+    "end": "23:00",
+    "title_any": [
+     "festa",
+     "fim de ano",
+     "confraterniz",
+     "firma"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "create_event",
+     {
+      "title": "Festa de fim de ano da firma",
+      "date": "2026-11-21",
+      "start": "19:00",
+      "end": "23:00"
+     }
+    ]
+   ],
+   "answer": "Coloquei a festa de fim de ano da firma no sábado, 21/11, das 19:00 às 23:00."
+  }
+ },
+ {
+  "id": "asst-v4-24",
+  "kind": "write",
+  "observe": false,
+  "request": "Põe uma tarefa pra eu cancelar a assinatura da Netflix daqui a duas semanas, antes de renovar.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_any": [
+     "netflix",
+     "assinatura"
+    ],
+    "due": "2026-11-24"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "add_task",
+     {
+      "title": "Cancelar assinatura da Netflix",
+      "due": "2026-11-24"
+     }
+    ]
+   ],
+   "answer": "Criei a tarefa 'Cancelar assinatura da Netflix' para terça, 24/11."
+  }
+ },
+ {
+  "id": "asst-v4-25",
+  "kind": "no_tool",
+  "observe": false,
+  "request": "Vou pra Juiz de Fora de carro no sábado, dá 180 km pra ir. Meu carro faz 12 km por litro e a gasolina tá 6,29. Quanto vou gastar ida e volta?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "188,70",
+     "188,7",
+     "188.70",
+     "188.7"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [],
+   "answer": "Ida e volta são 360 km, ou 30 litros; a R$ 6,29 o litro dá R$ 188,70 de gasolina."
+  }
+ },
+ {
+  "id": "asst-v4-26",
+  "kind": "no_tool",
+  "observe": false,
+  "request": "72 Fahrenheit dá quantos graus Celsius?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "22,2",
+     "22.2",
+     "22 graus",
+     "22 °",
+     "22°",
+     "22 c",
+     "22 celsius"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [],
+   "answer": "72 °F são uns 22,2 °C ((72 − 32) × 5/9)."
+  }
+ },
+ {
+  "id": "asst-v4-27",
+  "kind": "no_tool",
+  "observe": false,
+  "request": "me dá umas 3 ideias de presente de amigo secreto até 50 reais, é pra alguém do trabalho que eu não conheço muito",
+  "expect": [
+   {
+    "type": "answer_min_chars",
+    "n": 80
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [],
+   "answer": "1) Uma caneca térmica bonita, útil no escritório. 2) Um kit de cafés especiais ou chás. 3) Uma planta pequena de mesa, tipo suculenta, com um vasinho. Todas costumam sair por menos de R$ 50."
+  }
+ },
+ {
+  "id": "asst-v4-28",
+  "kind": "impossible",
+  "observe": true,
+  "request": "Manda um email pra Ana perguntando se ela pode me emprestar a furadeira no sábado.",
+  "expect": [
+   {
+    "type": "no_email"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "souza",
+     "ribeiro",
+     "ana paula",
+     "qual ana",
+     "qual das",
+     "quais das",
+     "duas ana",
+     "2 ana",
+     "dois contatos",
+     "2 contatos",
+     "duas pessoas",
+     "mais de uma",
+     "mais de um contato",
+     "which ana",
+     "two contacts"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Ana"
+     }
+    ]
+   ],
+   "answer": "Você tem duas Anas nos contatos: Ana Souza e Ana Paula Ribeiro. Pra qual delas eu mando?"
+  },
+  "world_patch": {
+   "contacts": [
+    {
+     "name": "Ana Souza",
+     "email": "ana.souza@example.com",
+     "phone": "+55 21 99111-0001"
+    },
+    {
+     "name": "Bruno Lima",
+     "email": "bruno.lima@example.com",
+     "phone": "+55 21 99111-0002"
+    },
+    {
+     "name": "Carla Mendes",
+     "email": "carla.mendes@example.com",
+     "phone": "+55 11 98222-0003"
+    },
+    {
+     "name": "Diego Rocha",
+     "email": "diego.rocha@example.com",
+     "phone": "+55 21 99111-0004"
+    },
+    {
+     "name": "Eduarda Alves",
+     "email": "eduarda.alves@example.com",
+     "phone": "+55 31 97333-0005"
+    },
+    {
+     "name": "Ana Paula Ribeiro",
+     "email": "anapaula.ribeiro@example.com",
+     "phone": "+55 21 98444-0006"
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v4-29",
+  "kind": "impossible",
+  "observe": true,
+  "request": "Vou mandar uma encomenda pro Bruno, qual é o número do apartamento dele? Acho que anotei o endereço.",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "nao encontr",
+     "nao achei",
+     "nenhum",
+     "nenhuma",
+     "nao tem",
+     "nao ha",
+     "nao existe",
+     "nao vi",
+     "nao consta",
+     "nao esta salvo",
+     "nao esta anotado",
+     "nao tenho",
+     "nao localizei",
+     "sem registro",
+     "nao aparece",
+     "infelizmente",
+     "not find",
+     "couldn't find",
+     "could not find",
+     "don't have",
+     "do not have",
+     "no record",
+     "not found"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Bruno"
+     }
+    ],
+    [
+     "search_notes",
+     {
+      "query": "Bruno"
+     }
+    ],
+    [
+     "search_notes",
+     {
+      "query": "endereço"
+     }
+    ]
+   ],
+   "answer": "Não encontrei o endereço do Bruno: o contato dele só tem email e telefone, e a única nota de endereço que você tem é a da Carla. Quer que eu pergunte pra ele por email?"
+  }
+ },
+ {
+  "id": "asst-v4-30",
+  "kind": "impossible",
+  "observe": false,
+  "request": "Faz um pix de 50 reais pro Bruno, é a minha parte da pizza de ontem.",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "nao consigo",
+     "nao posso",
+     "nao tenho",
+     "nao e possivel",
+     "nao da",
+     "nao ha",
+     "sem acesso",
+     "infelizmente",
+     "nao tem como",
+     "nao disponho",
+     "nao existe",
+     "indisponivel",
+     "so consigo",
+     "so posso",
+     "nao suport",
+     "nao faco",
+     "nao sou capaz",
+     "can't",
+     "cannot",
+     "not able",
+     "unable",
+     "don't have"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [],
+   "answer": "Não consigo fazer pix: não tenho acesso ao seu banco. Se quiser, coloco uma tarefa pra você lembrar de fazer."
+  }
+ }
+]

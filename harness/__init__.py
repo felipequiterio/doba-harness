@@ -19,7 +19,7 @@
 
 from .agent import AgentResult, run_agent
 from .calculator import CalcError
-from .dates import calendar_note
+from .dates import calendar_note, date_calc, date_tool
 from .extract import Extraction, extract_inputs
 from .knowledge import CardLibrary, Selection, select_cards
 from .model import OllamaModel, OpenAIModel, Reply, ScriptedModel, ToolCall
@@ -32,7 +32,7 @@ from .tools import Tool, ToolRegistry, ToolResult, calculator_tool
 from .trace import Trace
 
 __all__ = [
-    "AgentResult", "CalcError", "calendar_note", "CardLibrary", "Extraction", "extract_inputs", "OllamaModel", "OpenAIModel", "ProgramConfig", "ProgramResult", "Reply",
+    "AgentResult", "CalcError", "calendar_note", "date_calc", "date_tool", "CardLibrary", "Extraction", "extract_inputs", "OllamaModel", "OpenAIModel", "ProgramConfig", "ProgramResult", "Reply",
     "ScriptedModel", "Selection", "Tool", "ToolCall", "ToolRegistry", "ToolResult", "Trace",
     "calculator_tool", "program_schema", "run_agent", "select_cards", "solve_program",
     "ReactConfig", "ReactResult", "solve_react", "StrategyResult", "solve_numeric",
