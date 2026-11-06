@@ -35,6 +35,11 @@ tool ran. Two options in `ToolPlanConfig` lift that:
 With both, the plan is written in as few rounds as the request allows: one
 for a request fully specified up front, more where a result decides what
 comes next.
+
+When a plan gives up (still invalid or failing after its repairs), one reply
+call still tells the user what was done, what was not, and why
+(`reply_on_failure`, on by default; off for the first stage of a strategy
+with a fallback). The status stays the failure.
 """
 
 from __future__ import annotations
@@ -76,6 +81,7 @@ class ToolPlanConfig:
     respond_max_tokens: int = 1024
     respond_max_result_chars: int = 2000
     grounding: bool = True            # check tools' `grounded` args (harness.grounding)
+    reply_on_failure: bool = True     # when the plan gives up, still write a reply from what ran
 
     @property
     def segmented(self) -> bool:
@@ -186,11 +192,11 @@ class ToolPlanResult:
                     out.append(f"  [{i}] {s.name} = {s.tool}({json.dumps(s.args, default=str)}){res}")
                 if a.plan.more is not None:
                     out.append(f"  more: {a.plan.more}")
-                if not self.responded:
+                if a.plan.answer:
                     out.append(f"  answer: {a.plan.answer}")
             out += [f"  ! {i}" for i in a.issues]
         if self.responded:
-            out.append("== reply written after the steps ran")
+            out.append("== reply written after the steps ran" + (" (the plan gave up)" if not self.ok else ""))
         out.append(f"== {self.status}: answer={self.answer!r}" + (f" error={self.error}" if self.error else ""))
         return "\n".join(out)
 
@@ -440,12 +446,39 @@ def _next_prompt(executed: Sequence[Executed], max_chars: int) -> str:
 
 
 def respond_prompt(request: str, executed: Sequence[Executed], *, notes: Sequence[str] = (),
-                   max_chars: int = 2000) -> str:
+                   max_chars: int = 2000, failure: Optional[str] = None) -> str:
+    """`failure`: why the plan gave up, when it did. The reply then says what
+    was done, what was not, and why."""
     calls = [_call_line(e, max_chars, name=False) for e in executed] or ["No tool was called."]
+    tail = ("Write the reply to the user." if failure is None else
+            "THE REQUEST WAS NOT COMPLETED. The plan stopped with this problem:\n"
+            f"{failure}\n\nWrite the reply to the user: say plainly what was done (only the "
+            "calls above), what was not, and why, in words the user understands. If something "
+            "they named could not be found, say so.")
     return (f"REQUEST:\n{request.strip()}\n\n"
             + ("".join(f"{n}\n" for n in notes) + "\n" if notes else "")
-            + "CALLS THAT RAN, in order:\n" + "\n".join(calls) + "\n\n"
-            + "Write the reply to the user.")
+            + "CALLS THAT RAN, in order:\n" + "\n".join(calls) + "\n\n" + tail)
+
+
+def _respond(model: Model, request: str, out: "ToolPlanResult", cfg: ToolPlanConfig,
+             notes: Sequence[str], trace: Trace, failure: Optional[str] = None) -> None:
+    """The post-execution reply call; fills `out.answer` (or marks a model error)."""
+    msgs = [{"role": "system", "content": RESPOND_SYSTEM},
+            {"role": "user", "content": respond_prompt(request, out.executed, notes=notes,
+                                                       max_chars=cfg.respond_max_result_chars,
+                                                       failure=failure)}]
+    try:
+        reply = model.chat(msgs, think=cfg.respond_think, temperature=cfg.temperature,
+                           max_tokens=cfg.respond_max_tokens)
+    except Exception as e:
+        trace.event("model_error", role="respond", error=repr(e))
+        if failure is None:
+            out.status, out.error = "model_error", repr(e)
+        return
+    trace.add_call("toolrespond" if failure is None else "toolgiveup", reply, messages=msgs,
+                   think=cfg.respond_think, num_ctx=getattr(model, "num_ctx", None))
+    out.answer = (reply.content or "").strip() or None
+    out.responded = True
 
 
 def solve_toolplan(model: Model, request: str, registry: ToolRegistry, *,
@@ -520,7 +553,13 @@ def solve_toolplan(model: Model, request: str, registry: ToolRegistry, *,
             messages.append({"role": "user", "content": _repair_prompt(issues, executed, cfg.max_result_chars)})
         else:
             last = attempts[-1]
-            return ToolPlanResult(kind, None, last.plan, results, attempts, trace, error="; ".join(last.issues))
+            failed = ToolPlanResult(kind, None, last.plan, results, attempts, trace, error="; ".join(last.issues))
+            if cfg.reply_on_failure:
+                # The plan gave up: the user still gets an honest reply (010: a refused
+                # email to an invented address ended with no reply at all).
+                trace.event("toolplan_gave_up", status=kind)
+                _respond(model, request, failed, cfg, notes, trace, failure=failed.error)
+            return failed
         assert plan is not None
         if last_seg or not (cfg.segmented and plan.more):
             break
@@ -529,19 +568,7 @@ def solve_toolplan(model: Model, request: str, registry: ToolRegistry, *,
                         {"role": "user", "content": _next_prompt([e for e in seg_executed if e.ok],
                                                                  cfg.max_result_chars)}]
 
-    out = ToolPlanResult("ok", answer, plan, results, attempts, trace, responded=cfg.respond)
+    out = ToolPlanResult("ok", answer, plan, results, attempts, trace)
     if cfg.respond:
-        msgs = [{"role": "system", "content": RESPOND_SYSTEM},
-                {"role": "user", "content": respond_prompt(request, out.executed, notes=notes,
-                                                           max_chars=cfg.respond_max_result_chars)}]
-        try:
-            reply = model.chat(msgs, think=cfg.respond_think, temperature=cfg.temperature,
-                               max_tokens=cfg.respond_max_tokens)
-        except Exception as e:
-            trace.event("model_error", role="respond", error=repr(e))
-            out.status, out.error = "model_error", repr(e)
-            return out
-        trace.add_call("toolrespond", reply, messages=msgs, think=cfg.respond_think,
-                       num_ctx=getattr(model, "num_ctx", None))
-        out.answer = (reply.content or "").strip() or None
+        _respond(model, request, out, cfg, notes, trace)
     return out

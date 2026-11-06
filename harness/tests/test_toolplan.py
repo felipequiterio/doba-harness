@@ -279,3 +279,42 @@ def test_a_plan_with_an_invented_address_is_repaired():
     state, reg = grounded_world()
     res = solve_toolplan(ScriptedModel([bad]), "email Rafa", reg, config=ToolPlanConfig(grounding=False))
     assert res.ok and len(state["sent"]) == 1                            # off: old behaviour
+
+
+# --- a reply when the plan gives up ---------------------------------------------
+
+def _always(bad_plan, reply):
+    def f(messages, kw):
+        return bad_plan if kw.get("format") else reply
+    return f
+
+
+def test_a_plan_that_gives_up_still_replies():
+    state, reg = grounded_world()
+    bad = plan([("who", "find_contact", {"name": "Rafa"}),
+                ("mail", "send_email", {"to": "rafa@x.com", "body": "x"})])
+    m = ScriptedModel([_always(bad, "Não encontrei o Rafa; não enviei nada.")])
+    res = solve_toolplan(m, "email Rafa", reg)
+    assert res.status == "exec_error" and res.responded and state["sent"] == []
+    assert res.answer == "Não encontrei o Rafa; não enviei nada."
+    prompt = m.calls[-1]["messages"][-1]["content"]
+    assert m.calls[-1].get("format") is None
+    assert "WAS NOT COMPLETED" in prompt and "did not come from" in prompt and "find_contact" in prompt
+    assert res.trace.calls[-1].role == "toolgiveup"
+
+
+def test_no_give_up_reply_when_off_or_before_a_fallback():
+    _, reg = grounded_world()
+    bad = plan([("mail", "send_email", {"to": "rafa@x.com", "body": "x"})])
+    m = ScriptedModel([_always(bad, "never")])
+    res = solve_toolplan(m, "t", reg, config=ToolPlanConfig(reply_on_failure=False))
+    assert res.answer is None and not res.responded and len(m.calls) == 3
+
+    def reply(messages, kw):
+        if kw.get("tools"):
+            return "Could not find Rafa."
+        return bad if kw.get("format") else "GIVE-UP REPLY"
+    m = ScriptedModel([reply])
+    res = solve_tools(m, "email Rafa", reg, "plan_react")
+    assert res.stages == ["plan", "react"] and res.answer == "Could not find Rafa."
+    assert not any(c.role == "toolgiveup" for c in res.trace.calls)

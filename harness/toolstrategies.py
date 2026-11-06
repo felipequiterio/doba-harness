@@ -123,7 +123,9 @@ def solve_tools(model: Model, request: str, registry: ToolRegistry, strategy: st
         return out
 
     out.stages.append("plan")
-    first = solve_toolplan(model, request, registry, config=pcfg, notes=notes, trace=trace)
+    # With a fallback, a failed plan hands over instead of replying to the user.
+    first_cfg = replace(pcfg, reply_on_failure=False) if strategy in ("plan_react", "plan_think") else pcfg
+    first = solve_toolplan(model, request, registry, config=first_cfg, notes=notes, trace=trace)
     out.plan = first
     out.status, out.answer, out.error = first.status, first.answer, first.error
     if first.ok or strategy not in ("plan_react", "plan_think") or first.status == "model_error":

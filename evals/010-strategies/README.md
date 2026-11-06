@@ -163,8 +163,10 @@ Rerun (`results/2026-11-06T14-27-24`, 7-day calendar + nudge + grounding):
   an email nobody asked for, and two malformed references.
 - On the plan path the refusal is caught, but the repaired plan still fails
   and the user gets **no reply at all** (asst-018 plan/adaptive: empty
-  answer). Next fix there: when a plan gives up, still write a reply from
-  what ran and why it stopped.
+  answer). Fixed after this run, not measured yet: when a plan gives up,
+  one more call writes the reply from what ran and why it stopped
+  (`ToolPlanConfig.reply_on_failure`, on by default; skipped before a
+  fallback stage).
 
 ### astro (38 problems)
 
