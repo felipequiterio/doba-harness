@@ -16,14 +16,18 @@
 must treat the content as cut off, never as complete.
 
 `OllamaModel` uses Ollama's native /api/chat (the OpenAI-compatible shim drops
-`think`, `format` schemas and `options`). `ScriptedModel` replays canned
+`think`, `format` schemas and `options`). `OpenAIModel` talks to any
+OpenAI-compatible /chat/completions endpoint (OpenRouter, OpenAI, vLLM), for
+reference runs against a big hosted model. `ScriptedModel` replays canned
 replies for tests and stub runs.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Protocol, Union
@@ -156,6 +160,137 @@ class OllamaModel:
             return True
         except Exception:
             return False
+
+
+class OpenAIModel:
+    """An OpenAI-compatible /chat/completions endpoint, non-streaming.
+
+    The harness's messages use Ollama's shape (tool calls with dict arguments,
+    `tool` messages matched by order); they are converted here: every tool
+    call gets an id, arguments become JSON strings, and each `tool` message
+    answers the next pending id. `format` becomes a `json_schema`
+    response_format. `extra_body` is merged into every request (e.g.
+    OpenRouter's `reasoning` settings). The API key is read from the
+    environment variable `api_key_env`, or else from the file `api_key_file`
+    (one line), at construction; it is never logged.
+    Rate limits and 5xx errors are retried with backoff.
+    """
+
+    num_ctx: Optional[int] = None
+
+    def __init__(self, name: str, *, base_url: str, api_key_env: Optional[str] = None,
+                 api_key_file: Optional[str] = None, extra_body: Optional[dict[str, Any]] = None, timeout_s: float = 300.0,
+                 default_max_tokens: int = 2048, retries: int = 4,
+                 transport: Optional[Transport] = None):
+        self.name = name
+        self.base_url = base_url.rstrip("/")
+        self.extra_body = dict(extra_body or {})
+        self.timeout_s = timeout_s
+        self.default_max_tokens = default_max_tokens
+        self.retries = retries
+        key = os.environ.get(api_key_env) if api_key_env else None
+        if not key and api_key_file and os.path.isfile(os.path.expanduser(api_key_file)):
+            with open(os.path.expanduser(api_key_file)) as fh:
+                key = fh.read().strip() or None
+        if (api_key_env or api_key_file) and not key and transport is None:
+            raise RuntimeError(f"no API key: set {api_key_env or '(env)'} or write it to {api_key_file or '(file)'}")
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+
+        def post(url: str, body: dict[str, Any], timeout: float) -> dict[str, Any]:
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
+                                         headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        self._post = transport or post
+
+    @staticmethod
+    def convert_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        pending: list[str] = []
+        n = 0
+        for m in messages:
+            role = m.get("role")
+            if role == "assistant":
+                msg: dict[str, Any] = {"role": "assistant", "content": m.get("content") or ""}
+                calls = []
+                for c in m.get("tool_calls") or []:
+                    fn = c.get("function") or {}
+                    n += 1
+                    cid = f"call_{n}"
+                    args = fn.get("arguments")
+                    calls.append({"id": cid, "type": "function",
+                                  "function": {"name": fn.get("name"),
+                                               "arguments": args if isinstance(args, str)
+                                               else json.dumps(args or {}, ensure_ascii=False)}})
+                if calls:
+                    msg["tool_calls"] = calls
+                    pending = [c["id"] for c in calls]
+                out.append(msg)
+            elif role == "tool":
+                cid = pending.pop(0) if pending else f"call_orphan_{len(out)}"
+                out.append({"role": "tool", "tool_call_id": cid, "content": str(m.get("content") or "")})
+            else:
+                out.append({"role": role, "content": m.get("content") or ""})
+        return out
+
+    def request_body(self, messages: list[dict[str, Any]], *, format: Optional[dict] = None,
+                     tools: Optional[list[dict]] = None, think: Optional[bool] = None,
+                     max_tokens: Optional[int] = None,
+                     temperature: Optional[float] = None) -> dict[str, Any]:
+        body: dict[str, Any] = {"model": self.name, "messages": self.convert_messages(messages),
+                                "max_tokens": max_tokens or self.default_max_tokens, **self.extra_body}
+        if temperature is not None:
+            body["temperature"] = temperature
+        if tools:
+            body["tools"] = tools
+        if format is not None:
+            body["response_format"] = {"type": "json_schema",
+                                       "json_schema": {"name": "output", "schema": format}}
+        return body
+
+    def chat(self, messages: list[dict[str, Any]], *, format: Optional[dict] = None,
+             tools: Optional[list[dict]] = None, think: Optional[bool] = None,
+             max_tokens: Optional[int] = None, temperature: Optional[float] = None) -> Reply:
+        body = self.request_body(messages, format=format, tools=tools, think=think,
+                                 max_tokens=max_tokens, temperature=temperature)
+        t0 = time.monotonic()
+        for attempt in range(self.retries + 1):
+            try:
+                payload = self._post(self.base_url + "/chat/completions", body, self.timeout_s)
+                if not payload.get("choices"):          # e.g. an upstream error object
+                    raise RuntimeError(f"no choices: {str(payload.get('error'))[:200]}")
+                break
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, RuntimeError) as e:
+                code = getattr(e, "code", None)
+                if attempt >= self.retries or (code is not None and code < 500 and code != 429):
+                    raise
+                time.sleep(2 * 2 ** attempt)
+        latency = time.monotonic() - t0
+        choice = (payload.get("choices") or [{}])[0]
+        msg = choice.get("message") or {}
+        calls = []
+        for c in msg.get("tool_calls") or []:
+            fn = c.get("function") or {}
+            args = fn.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args) if args.strip() else {}
+                except json.JSONDecodeError:
+                    args = {"_raw": args}
+            calls.append(ToolCall(name=str(fn.get("name") or ""), arguments=args))
+        usage = payload.get("usage") or {}
+        return Reply(content=(msg.get("content") or "").strip(),
+                     thinking=(msg.get("reasoning") or "").strip(),
+                     tool_calls=calls,
+                     prompt_tokens=int(usage.get("prompt_tokens") or 0),
+                     completion_tokens=int(usage.get("completion_tokens") or 0),
+                     latency_s=latency,
+                     done_reason={"length": "length"}.get(choice.get("finish_reason"), "stop"))
+
+    def warmup(self) -> bool:
+        return True
 
 
 Script = Union[str, Reply, Callable[[list[dict[str, Any]], dict[str, Any]], Union[str, Reply]]]

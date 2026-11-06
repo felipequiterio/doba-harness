@@ -153,7 +153,14 @@ def run_astro(model: Any, problem: dict[str, Any], strategy: str, *, acfg: dict[
 
 def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: ToolPlanConfig,
                   max_rounds: int, react_max_tokens: int,
-                  calendar: bool = False, calculator: bool = False) -> tuple[dict[str, Any], str]:
+                  calendar: bool = False, calculator: bool = False,
+                  weak: bool = False) -> tuple[dict[str, Any], str]:
+    """`weak`: the bare-loop baseline -- ReAct with no calendar, no calculator,
+    no provenance check and no empty-reply nudge (the "weak harness")."""
+    if weak:
+        if strategy != "react":
+            raise ValueError("the weak harness is ReAct only")
+        calendar = calculator = False
     w = world.new_world(task.get("world_patch"))
     reg = world.registry(w, calculator=calculator)
     tr = Trace()
@@ -164,7 +171,8 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
     if calculator:
         notes.append(world.CALC_NOTE)
     res = solve_tools(model, task["request"], reg, strategy, plan=tcfg, max_rounds=max_rounds,
-                      react_max_tokens=react_max_tokens, notes=notes, trace=tr)
+                      react_max_tokens=react_max_tokens, react_grounding=not weak,
+                      react_empty_nudges=0 if weak else 1, notes=notes, trace=tr)
     ok, failed = world.check(task, w, res.answer)
     n_calls = sum(1 for e in tr.events if e["kind"] == "tool")
     if res.plan is not None:
@@ -172,6 +180,7 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
     if res.think_plan is not None:
         n_calls += len(res.think_plan.executed)
     rec = {"kind": task["kind"], "observe": task["observe"], "calendar": calendar, "calculator": calculator,
+           "harness": "weak" if weak else "strong", "weak_harness": weak,
            "status": res.status, "stages": res.stages,
            "fallback_used": res.fallback_used, "plan_status": res.plan.status if res.plan else None,
            "plan_repairs": res.plan.n_repairs if res.plan else None,
@@ -257,6 +266,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                     help="override assistant.calendar (the weekday->date note)")
     ap.add_argument("--calculator", choices=("on", "off"), default=None,
                     help="override assistant.calculator (a `calc` tool in the assistant world)")
+    ap.add_argument("--harness", choices=("weak", "strong"), default=None,
+                    help="override assistant.harness; weak = bare ReAct loop (no calendar, calc, "
+                         "provenance check or nudge)")
     ap.add_argument("--split-by", default=None, metavar="FIELD[,FIELD]",
                     help="with --summarize: a record whose FIELD is true gets `+FIELD` on its condition")
     args = ap.parse_args(argv)
@@ -306,9 +318,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     ac = cfg.get("assistant") or {}
     calendar = bool(ac.get("calendar", False)) if args.calendar is None else args.calendar == "on"
     calculator = bool(ac.get("calculator", False)) if args.calculator is None else args.calculator == "on"
+    weak = (args.harness or ac.get("harness") or "strong") == "weak"
+    if weak:
+        calendar = calculator = False
+        if any(s != "react" for s in strategies if "assistant" in suites):
+            raise SystemExit("--harness weak runs the react strategy only")
+    mcfg = cfg.get("model") or cfg["local_model"]
     asst_name = Path(cfg["paths"]["assistant_dataset"]).name if "assistant" in suites else None
     tcfg = ToolPlanConfig(**(ac.get("toolplan") or {}), temperature=temperature)
-    model = None if args.stub else harness_bridge.model_from_cfg(cfg["local_model"])
+    model = None if args.stub else harness_bridge.model_from_cfg(mcfg)
     if model is not None:
         w = model.warmup()
         print(f"warmup: {w}")
@@ -320,8 +338,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         logs_dir.mkdir(parents=True, exist_ok=True)
     total = sum(n_runs for suite, _ in jobs for s in strategies if s in SUITE_STRATEGIES[suite])
     print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
-          f"= {total} runs · {'stub' if args.stub else cfg['local_model']['model_name']} "
-          f"· calendar={calendar} calculator={calculator}")
+          f"= {total} runs · {'stub' if args.stub else mcfg['model_name']} "
+          f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'}")
     print(f"run dir: {run_dir}\n" + "-" * 78)
 
     records: list[dict[str, Any]] = []
@@ -346,9 +364,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                         rec, log = run_assistant(m, item, strategy, tcfg=tcfg,
                                                  max_rounds=int(ac.get("max_rounds", 10)),
                                                  react_max_tokens=int(ac.get("react_max_tokens", 2048)),
-                                                 calendar=calendar, calculator=calculator)
+                                                 calendar=calendar, calculator=calculator, weak=weak)
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
-                           "run_idx": run_idx, "model": "stub" if args.stub else cfg["local_model"]["model_name"],
+                           "run_idx": run_idx, "model": "stub" if args.stub else mcfg["model_name"],
                            **({"dataset": asst_name} if suite == "assistant" else {}), **rec}
                     fh.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
                     fh.flush()

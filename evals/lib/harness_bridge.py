@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
-from harness import (CardLibrary, OllamaModel, ProgramConfig, ProgramResult, ScriptedModel, Selection,
+from harness import (CardLibrary, OllamaModel, OpenAIModel, ProgramConfig, ProgramResult, ScriptedModel, Selection,
                      Trace, select_cards, solve_program)
 from harness.knowledge import equation_key
 
@@ -18,9 +18,15 @@ SI_NOTE = ("Input names carry their units (`_m` metres, `_rad` radians, `_deg` d
            "add in SI units, and compute the answer in SI units.")
 
 
-def model_from_cfg(local: dict[str, Any]) -> OllamaModel:
-    """An `OllamaModel` from an eval config's `local_model` section."""
+def model_from_cfg(local: dict[str, Any]) -> Any:
+    """A model from an eval config's model section: `OllamaModel` by default,
+    `OpenAIModel` for provider openai / openrouter (key from `api_key_env`)."""
     extra = local.get("extra_body") or {}
+    if (local.get("provider") or "ollama").lower() in ("openai", "openrouter"):
+        return OpenAIModel(local["model_name"], base_url=local["base_url"],
+                           api_key_env=local.get("api_key_env"), api_key_file=local.get("api_key_file"),
+                           extra_body=extra,
+                           default_max_tokens=int(local.get("max_tokens") or 2048))
     return OllamaModel(local["model_name"], base_url=local.get("base_url") or "http://localhost:11434",
                        options=extra.get("options") or {}, keep_alive=extra.get("keep_alive", "30m"),
                        default_max_tokens=int(local.get("max_tokens") or 4096))

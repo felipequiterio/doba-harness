@@ -6,13 +6,14 @@
 #   make respond   — assistant: plan_respond + adaptive (180 runs)
 #   make heldout   — react, adaptive, plan on the held-out assistant set (v2)
 #   make v3        — third set: react 2x2 (calendar x calc) + plan, adaptive (540 runs)
+#   make big       — v3 with Gemini 2.5 Flash (OpenRouter): weak and strong harness; 4B weak
 #   make run       — both
 
 ROOT       := ..
 PY         := cd $(ROOT) && uv run python
 CONFIG     := $(abspath config.yaml)
 
-.PHONY: help smoke assistant respond heldout v3 astro run list-runs
+.PHONY: help smoke assistant respond heldout v3 big astro run list-runs
 
 help:
 	@awk 'BEGIN {FS = ":.*?##"} /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -36,6 +37,13 @@ v3: ## Third set (v3): react with calendar x calc on/off, plan and adaptive with
 	$(V3) --strategies react --calendar on --calculator off
 	$(V3) --strategies react --calendar off --calculator on
 	$(V3) --strategies react --calendar off --calculator off
+
+BIG := $(PY) -m lib.run_strategies --config $(abspath config_v3_big.yaml) --suites assistant --strategies react
+
+big: ## v3 reference: Gemini 2.5 Flash weak + strong harness, and the 4B with the weak harness.
+	$(BIG) --harness weak
+	$(BIG) --harness strong --calendar on
+	$(V3) --strategies react --harness weak
 
 astro: ## Astro suite: 38 problems × 4 strategies × N=3.
 	$(PY) -m lib.run_strategies --config $(CONFIG) --suites astro
