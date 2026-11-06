@@ -51,6 +51,9 @@ assistant:
   # A `calc` tool in the world, plus a note to use it for any arithmetic.
   # v3 result: no gain (react −8 pp alone, n.s.) and wrong clock times; off by default elsewhere.
   calculator: true
+  # search_notes / search_events: "words" (any content word, best first). The first
+  # v3 runs used "literal" (whole-query substring), which made Gemini give up.
+  search: words
   max_rounds: 10               # ReAct round cap (then one forced answer)
   react_max_tokens: 2048
   toolplan:                    # harness.toolplan.ToolPlanConfig

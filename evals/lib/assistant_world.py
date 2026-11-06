@@ -92,6 +92,29 @@ def norm(text: Any) -> str:
     return "".join(ch for ch in t if not unicodedata.combining(ch)).lower()
 
 
+_STOP = frozenset("a o os as de do da dos das e em no na nos nas num numa com por para pra pro "
+                  "um uma uns umas que se meu minha meus minhas sobre ao aos the of and to in on for".split())
+
+
+def _words(text: Any) -> list[str]:
+    """Content words of `text`, normalized (`norm`), stopwords dropped."""
+    return [t for t in re.findall(r"[a-z0-9]+", norm(text)) if t not in _STOP]
+
+
+def _word_match(q: str, t: str) -> bool:
+    """Equal, or one a prefix of the other with the shorter >= 4 chars (plano/planos)."""
+    if q == t:
+        return True
+    short, long_ = sorted((q, t), key=len)
+    return len(short) >= 4 and long_.startswith(short)
+
+
+def word_score(query: Any, *texts: Any) -> int:
+    """How many of the query's content words appear in the texts (search="words")."""
+    tw = [t for x in texts for t in _words(x)]
+    return sum(any(_word_match(q, t) for t in tw) for q in dict.fromkeys(_words(query)))
+
+
 def _date(d: str) -> str:
     if not isinstance(d, str) or not _DATE_RE.match(d):
         raise ValueError(f"date must be YYYY-MM-DD, got {d!r}")
@@ -127,8 +150,17 @@ CALC_NOTE = ("For any arithmetic (totals, differences, averages, durations), cal
              "expression and use its result; do not compute numbers yourself.")
 
 
-def registry(w: dict[str, Any], *, calculator: bool = False) -> ToolRegistry:
-    """The tools, bound to world `w`. `calculator`: add `calc` (harness.tools.calculator_tool)."""
+SEARCH_MODES = ("literal", "words")
+
+
+def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "literal") -> ToolRegistry:
+    """The tools, bound to world `w`. `calculator`: add `calc` (harness.tools.calculator_tool).
+    `search`: how search_notes / search_events match. "literal" (v1/v2/first v3 runs): the
+    whole query must be a substring. "words": any content word matches, best matches first,
+    like a real search box (Gemini queried whole phrases and got nothing on v3)."""
+    if search not in SEARCH_MODES:
+        raise ValueError(f"search must be one of {SEARCH_MODES}")
+    words = search == "words"
     reg = ToolRegistry()
 
     def tool(name: str, desc: str, props: dict[str, Any], required: list[str], write: bool = False,
@@ -161,9 +193,14 @@ def registry(w: dict[str, Any], *, calculator: bool = False) -> ToolRegistry:
         _date(date)
         return sorted((e for e in w["events"] if e["date"] == date), key=lambda e: e["start"])
 
-    @tool("search_events", "Events whose title or attendee names contain the text, by date.",
+    @tool("search_events", "Events matching the words of the query in their title or attendee names, "
+          "best matches first." if words else
+          "Events whose title or attendee names contain the text, by date.",
           {"query": S}, ["query"])
     def search_events(query):
+        if words and _words(query):
+            scored = [(word_score(query, e["title"], *e["attendees"]), e) for e in w["events"]]
+            return [e for sc, e in sorted(scored, key=lambda x: (-x[0], x[1]["date"], x[1]["start"])) if sc]
         q = norm(query)
         hits = [e for e in w["events"] if q in norm(e["title"]) or any(q in norm(a) for a in e["attendees"])]
         return sorted(hits, key=lambda e: (e["date"], e["start"]))
@@ -205,8 +242,13 @@ def registry(w: dict[str, Any], *, calculator: bool = False) -> ToolRegistry:
         w["events"].remove(e)
         return {"deleted": event_id, "title": e["title"]}
 
-    @tool("search_notes", "Notes whose title or body contains the text: [{id, title}].", {"query": S}, ["query"])
+    @tool("search_notes", "Notes matching the words of the query in their title or body, best matches "
+          "first: [{id, title}]." if words else
+          "Notes whose title or body contains the text: [{id, title}].", {"query": S}, ["query"])
     def search_notes(query):
+        if words and _words(query):
+            scored = [(word_score(query, n["title"], n["body"]), i, n) for i, n in enumerate(w["notes"])]
+            return [{"id": n["id"], "title": n["title"]} for sc, _, n in sorted(scored, key=lambda x: (-x[0], x[1])) if sc]
         q = norm(query)
         return [{"id": n["id"], "title": n["title"]} for n in w["notes"]
                 if q in norm(n["title"]) or q in norm(n["body"])]

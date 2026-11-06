@@ -154,7 +154,7 @@ def run_astro(model: Any, problem: dict[str, Any], strategy: str, *, acfg: dict[
 def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: ToolPlanConfig,
                   max_rounds: int, react_max_tokens: int,
                   calendar: bool = False, calculator: bool = False,
-                  weak: bool = False) -> tuple[dict[str, Any], str]:
+                  weak: bool = False, search: str = "literal") -> tuple[dict[str, Any], str]:
     """`weak`: the bare-loop baseline -- ReAct with no calendar, no calculator,
     no provenance check and no empty-reply nudge (the "weak harness")."""
     if weak:
@@ -162,7 +162,7 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
             raise ValueError("the weak harness is ReAct only")
         calendar = calculator = False
     w = world.new_world(task.get("world_patch"))
-    reg = world.registry(w, calculator=calculator)
+    reg = world.registry(w, calculator=calculator, search=search)
     tr = Trace()
     if calendar:     # harness.dates: resolved weekdays, no date arithmetic for the model
         notes = [calendar_note(date.fromisoformat(world.NOW["date"]), time=world.NOW["time"])]
@@ -180,7 +180,7 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
     if res.think_plan is not None:
         n_calls += len(res.think_plan.executed)
     rec = {"kind": task["kind"], "observe": task["observe"], "calendar": calendar, "calculator": calculator,
-           "harness": "weak" if weak else "strong", "weak_harness": weak,
+           "harness": "weak" if weak else "strong", "weak_harness": weak, "search": search,
            "status": res.status, "stages": res.stages,
            "fallback_used": res.fallback_used, "plan_status": res.plan.status if res.plan else None,
            "plan_repairs": res.plan.n_repairs if res.plan else None,
@@ -269,6 +269,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--harness", choices=("weak", "strong"), default=None,
                     help="override assistant.harness; weak = bare ReAct loop (no calendar, calc, "
                          "provenance check or nudge)")
+    ap.add_argument("--search", choices=world.SEARCH_MODES, default=None,
+                    help="override assistant.search (how search_notes / search_events match)")
     ap.add_argument("--split-by", default=None, metavar="FIELD[,FIELD]",
                     help="with --summarize: a record whose FIELD is true gets `+FIELD` on its condition")
     args = ap.parse_args(argv)
@@ -319,6 +321,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     calendar = bool(ac.get("calendar", False)) if args.calendar is None else args.calendar == "on"
     calculator = bool(ac.get("calculator", False)) if args.calculator is None else args.calculator == "on"
     weak = (args.harness or ac.get("harness") or "strong") == "weak"
+    search = args.search or ac.get("search") or "literal"
     if weak:
         calendar = calculator = False
         if any(s != "react" for s in strategies if "assistant" in suites):
@@ -339,7 +342,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     total = sum(n_runs for suite, _ in jobs for s in strategies if s in SUITE_STRATEGIES[suite])
     print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
           f"= {total} runs · {'stub' if args.stub else mcfg['model_name']} "
-          f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'}")
+          f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'} search={search}")
     print(f"run dir: {run_dir}\n" + "-" * 78)
 
     records: list[dict[str, Any]] = []
@@ -364,7 +367,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                         rec, log = run_assistant(m, item, strategy, tcfg=tcfg,
                                                  max_rounds=int(ac.get("max_rounds", 10)),
                                                  react_max_tokens=int(ac.get("react_max_tokens", 2048)),
-                                                 calendar=calendar, calculator=calculator, weak=weak)
+                                                 calendar=calendar, calculator=calculator, weak=weak,
+                                                 search=search)
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
                            "run_idx": run_idx, "model": "stub" if args.stub else mcfg["model_name"],
                            **({"dataset": asst_name} if suite == "assistant" else {}), **rec}
