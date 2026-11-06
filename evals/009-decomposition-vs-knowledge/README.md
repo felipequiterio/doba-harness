@@ -128,3 +128,35 @@ differs from `lib.decompose`'s: it is domain-neutral, and the units note sits in
 `lib/harness_bridge.py`. So `harness_* − decomp_*` measures the whole harness
 change, not validation alone. Records add `n_repairs`, `repair_issues`,
 `n_model_calls` and `peak_context_tokens`. Not part of `make run`.
+
+### Results: harness, all 38 problems, N=3 (2026-11-05)
+
+Runs `results/2026-11-05T21-39-05` (9 think-off conditions, 1026 runs, all
+done) and `results/2026-11-05T22-43-21` (`harness_oracle_think`, 99 of 114:
+a Windows Update restart at 00:11 stopped it before astro-034–038).
+qwen3.5:4b, thinking off unless noted. Latency is model time per answer.
+
+| condition | knowledge | inputs | correct | problems 3/3 | recall (eq.) | median s |
+|---|---|---|---|---|---|---|
+| `harness_none` | none | given | 32% | 4/38 | – | 2.4 |
+| `harness_rag` | BM25 | given | 75% | 24/38 | 79% | 2.3 |
+| `harness_oracle` | oracle | given | 87% | 33/38 | – | 2.1 |
+| `harness_oracle_nogiven` | oracle | none | 76% | 27/38 | – | 2.5 |
+| `harness_oracle_extract` | oracle | extracted | 82% | 26/38 | – | 3.4 |
+| `harness_rag_extract` | BM25 | extracted | 65% | 19/38 | 79% | 4.0 |
+| `harness_raghop_extract` | BM25 + hop | extracted | 70% | 20/38 | 83% | 3.9 |
+| `harness_select_extract` | model pick | extracted | 81% | 27/38 | 93% | 4.0 |
+| `harness_selecthop_extract` | model pick + hop | extracted | 82% | 24/38 | 95% | 3.7 |
+| `harness_oracle_think` | oracle | given, plan thinking on | 99% (98/99) | 32/33 | – | 48.1 |
+
+- **Model selection closes most of the retrieval gap.** `select` − BM25 is
+  +16 pp [+3, +30] by problem (13 better / 7 worse), and it lands 2 pp under
+  the oracle cards. On the 5 hard transfer problems alone it had looked
+  worse (7/15 vs 9/15): 5 problems were not enough to call it.
+- **The deterministic hop is a small, not significant gain** (+5 pp
+  [−7, +18]). Adding it after the model's pick changes little (+1 pp).
+- **Thinking still buys reliability**, 87% → 99% with the oracle cards, at
+  ~20× the time (2 s → 48 s) and ~25× the tokens.
+- **Extraction vs `given`:** with oracle cards, `given` 87%, extracted 82%,
+  none 76%. Extraction recovers about half of what withholding `given` costs.
+  With BM25 cards, extraction is 10 pp under `given` (65% vs 75%).
