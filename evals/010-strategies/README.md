@@ -300,6 +300,64 @@ So for the harness: keep the two-week calendar on, keep the calculator off
 by default (no gain, a clear regression on clock times), and judge a date
 tool on a fourth set.
 
+### Small model + harness vs big model, on v3
+
+The project's bet is that a small model with a strong harness can beat a big
+model with a weak one. Reference: **Gemini 2.5 Flash** via OpenRouter (the
+"frontier" of evals 001–004; thinking off, like the 4B), on the same 30 v3
+requests and the same fake world (`config_v3_big.yaml`, `make big`,
+`results/v3-big/`; 180 runs, ~US$ 0.24).
+
+- **weak harness** (`--harness weak`): the bare native tool loop — system
+  prompt, argument checks, round cap. No calendar note, no provenance
+  check, no empty-reply nudge.
+- **strong harness**: the same loop with the two-week calendar, provenance
+  check and nudge (react + calendar, calc off).
+
+| | weak harness | strong harness |
+|---|---|---|
+| **qwen3.5:4b** (local, 8 GB class) | 72% [58–87] | **77% [62–90]** |
+| **Gemini 2.5 Flash** | 72% [56–87] | 77% [60–90] |
+
+Paired by problem: 4B strong − Gemini weak +4 pp [−17, +26]; Gemini
+strong − 4B strong +0 pp [−20, +19]; the harness adds +4 pp to each model
+(n.s.). Median completion tokens: 4B ~180, Gemini ~55; median model time
+per request ~3 s for both.
+
+- **On these requests the 4B with the harness matches the big model**, with
+  or without the harness on the big model. It does not *beat* it: every
+  difference is inside ±20 pp. And the harness pieces added in 010 are
+  worth ~+4 pp here for either model — the bulk of the score comes from
+  the tool loop both conditions share.
+- **They fail different requests.** Gemini gets what the 4B cannot: date
+  arithmetic (asst-v3-20/21: 6/6 vs 1/6 and 0/6), sums in its head (mixed
+  15/15 vs 7/15), conditions and refusals (asst-v3-07 "only if > 30 °C"
+  3/3 vs 0/3; asst-v3-30 "order an Uber" 3/3 vs 0/3). The 4B gets what
+  Gemini gives up on.
+- **Gemini gives up after one literal search.** asst-v3-02/13/15 (notes)
+  and asst-v3-06 (an event) fail 0/6 for Gemini and pass ~3/3 for the 4B:
+  Gemini searches `search_notes("número do pedido da geladeira")`, gets
+  `[]` from the fake world's literal substring match, and asks the user
+  for another keyword; the 4B searches "geladeira". That is 24 of Gemini's
+  46 failed runs. With a word-level search they would likely pass:
+  Gemini's upper bound is ~86% weak / ~90% strong. **So this comparison
+  flatters the 4B**: part of its parity comes from a world quirk that
+  happens to punish a precise query.
+- **Gemini claimed actions it did not take**: asst-v3-10 "criei uma tarefa
+  para você negociar" with no `add_task` call, in 4 of 6 runs. The 4B did
+  not do this in any v3 run. A harness check (a reply that claims a write
+  no tool made) would catch it for any model.
+- Weak-harness Gemini asks for details instead of looking (asst-v3-04,
+  asst-v3-11: "Qual o nome do arquivo?", 0 tool calls); with the strong
+  harness it does the lookups (3/3).
+
+Read for the thesis: the 4B + harness is at the level of Gemini 2.5 Flash
+on scoped assistant requests, which is the claim's weak form ("can match
+for the right scope"). The strong form ("outperforms") is not shown, and
+the world's literal search tilts the result toward the 4B. A fair rerun
+needs a word-level `search_notes` / `search_events`, applied to every
+condition.
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |
