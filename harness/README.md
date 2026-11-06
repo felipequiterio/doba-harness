@@ -21,7 +21,7 @@ It gets ported to TypeScript once it is stable.
 | `toolplan.py` | Plan-and-execute over tools: steps are tool calls whose args reference earlier results (`$who[0].email`, `{$who[0].name}`). Validated before running; on a tool error or a bad reference, repaired with the results so far. Unchanged steps that already ran are reused, so a repair never re-sends an email. Options: `respond` (the reply is written after the steps run, from their results) and `max_segments` (a plan may end with `"more": true`, see the results, and plan the rest). A plan that gives up still replies to the user with what was done and why (`reply_on_failure`). |
 | `toolstrategies.py` | `solve_tools(strategy=...)`: the same four strategies for tool requests, plus `plan_respond` and `adaptive` (respond + segments). |
 | `grounding.py` | Provenance: a tool's `grounded` args (e.g. `send_email.to`) must hold values the model was given (the request or an earlier tool result). An invented address is refused before the call, with an error the model can act on. On in `run_agent` and `solve_toolplan`. |
-| `dates.py` | `calendar_note(today)`: the next 7 dates by weekday name (PT + EN), so each weekday maps to one date, for the prompt. The model copies dates instead of computing them. |
+| `dates.py` | `calendar_note(today)`: this week and next week, one labelled line each, every date with its weekday (PT + EN), plus the rule that a date the user states wins. The model copies dates instead of computing them. |
 | `trace.py` | Per call: tokens, latency, why it stopped, and context used vs `num_ctx`. Per run: events (rejected plans, repairs). |
 
 ```python

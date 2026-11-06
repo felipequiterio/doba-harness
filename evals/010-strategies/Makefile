@@ -5,13 +5,14 @@
 #   make astro     — 38 astro problems × 4 strategies × N=3 = 456 runs
 #   make respond   — assistant: plan_respond + adaptive (180 runs)
 #   make heldout   — react, adaptive, plan on the held-out assistant set (v2)
+#   make v3        — third set: react 2x2 (calendar x calc) + plan, adaptive (540 runs)
 #   make run       — both
 
 ROOT       := ..
 PY         := cd $(ROOT) && uv run python
 CONFIG     := $(abspath config.yaml)
 
-.PHONY: help smoke assistant respond heldout astro run list-runs
+.PHONY: help smoke assistant respond heldout v3 astro run list-runs
 
 help:
 	@awk 'BEGIN {FS = ":.*?##"} /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -27,6 +28,14 @@ respond: ## Assistant: plan_respond + adaptive × N=3.
 
 heldout: ## Held-out assistant set (v2): react, adaptive, plan × N=3.
 	$(PY) -m lib.run_strategies --config $(abspath config_heldout.yaml) --suites assistant --strategies plan,react,adaptive
+
+V3 := $(PY) -m lib.run_strategies --config $(abspath config_v3.yaml) --suites assistant
+
+v3: ## Third set (v3): react with calendar x calc on/off, plan and adaptive with both.
+	$(V3) --strategies react,plan,adaptive --calendar on --calculator on
+	$(V3) --strategies react --calendar on --calculator off
+	$(V3) --strategies react --calendar off --calculator on
+	$(V3) --strategies react --calendar off --calculator off
 
 astro: ## Astro suite: 38 problems × 4 strategies × N=3.
 	$(PY) -m lib.run_strategies --config $(CONFIG) --suites astro

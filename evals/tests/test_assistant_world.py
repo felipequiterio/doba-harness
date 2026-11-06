@@ -73,3 +73,18 @@ def test_heldout_golden_passes_grounded_and_doing_nothing_fails(task):
     ok, failed = W.check(task, w, task["golden"]["answer"])
     assert ok, failed
     assert not W.check(task, W.new_world(task.get("world_patch")), "")[0]
+
+
+# --- the second held-out set (v3): written blind to the v1/v2 results ----------
+
+V3 = json.loads(Path("datasets/assistant/v3-heldout.json").read_text())
+
+
+def test_v3_shape():
+    assert len(V3) == 30 and len({t["id"] for t in V3}) == 30
+    assert not {t["request"] for t in V3} & ({t["request"] for t in TASKS} | {t["request"] for t in HELDOUT})
+
+
+@pytest.mark.parametrize("task", V3, ids=[t["id"] for t in V3])
+def test_v3_golden_passes_grounded_and_doing_nothing_fails(task):
+    test_heldout_golden_passes_grounded_and_doing_nothing_fails(task)

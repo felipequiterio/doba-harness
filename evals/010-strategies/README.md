@@ -231,6 +231,30 @@ other than what was asked, plus two harness gaps — a calendar that covers
 (the "plan as a tool inside ReAct" idea). Fixes for those should be judged
 on a third, fresh set, not on v2.
 
+### Calendar v2 and a calculator, judged on a third set (v3)
+
+Two harness changes after the v2 run, neither tuned on v2's requests:
+
+- **Calendar:** `calendar_note` now gives this week (from today) and next
+  week as separate lines — `Next week (semana que vem): segunda (Monday) =
+  2026-11-16, …` — so every weekday name has one date per line and "next
+  week" has its own. It no longer says "use its date from this list"; it
+  says a weekday on its own is its first date after today, and that a date
+  the user states ("dia 19") wins.
+- **Calculator:** `assistant.calculator: true` adds the harness calculator
+  as a `calc` tool in the world, with a note to use it for every sum,
+  difference, average or duration. Off by default, so v1/v2 runs are
+  unchanged. Any strategy can call it; it targets ReAct's `mixed` failures.
+
+`datasets/assistant/v3-heldout.json`: 30 more requests, same kind mix as
+v2, written by a separate agent that read no results, README or logs.
+`make v3` runs react as a 2×2 (calendar × calc, on/off), and plan and
+adaptive with both on: 540 runs. Merge with
+`--summarize results/v3/2026-* --split-by calendar,calculator` (not `results/v3/*`,
+which includes the `latest` link twice).
+
+Results: not run yet.
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |

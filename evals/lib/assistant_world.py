@@ -16,9 +16,11 @@ import copy
 import re
 import unicodedata
 from datetime import date, timedelta
+from dataclasses import replace
 from typing import Any, Callable, Optional
 
 from harness import Tool, ToolRegistry
+from harness.tools import calculator_tool
 
 NOW = {"date": "2026-11-10", "time": "09:00", "weekday": "Tuesday (terça-feira)"}
 
@@ -117,8 +119,16 @@ def _next_id(w: dict[str, Any], prefix: str) -> str:
     return f"{prefix}{w['_seq']}"
 
 
-def registry(w: dict[str, Any]) -> ToolRegistry:
-    """The tools, bound to world `w`."""
+CALC_DESC = ("Arithmetic: evaluate ONE expression and return the number. Operators + - * / ** ( ), "
+             "functions min, max, round, abs, sqrt. Use it for every sum, difference, total, average or "
+             "duration instead of computing in your head. Decimals use a dot (312.50); durations in hours "
+             "as decimals (1h30 = 1.5).")
+CALC_NOTE = ("For any arithmetic (totals, differences, averages, durations), call `calc` with the "
+             "expression and use its result; do not compute numbers yourself.")
+
+
+def registry(w: dict[str, Any], *, calculator: bool = False) -> ToolRegistry:
+    """The tools, bound to world `w`. `calculator`: add `calc` (harness.tools.calculator_tool)."""
     reg = ToolRegistry()
 
     def tool(name: str, desc: str, props: dict[str, Any], required: list[str], write: bool = False,
@@ -303,6 +313,8 @@ def registry(w: dict[str, Any]) -> ToolRegistry:
     def search_web(query):
         return []
 
+    if calculator:
+        reg.register(replace(calculator_tool(), description=CALC_DESC))
     return reg
 
 

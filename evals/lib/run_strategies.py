@@ -153,14 +153,16 @@ def run_astro(model: Any, problem: dict[str, Any], strategy: str, *, acfg: dict[
 
 def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: ToolPlanConfig,
                   max_rounds: int, react_max_tokens: int,
-                  calendar: bool = False) -> tuple[dict[str, Any], str]:
+                  calendar: bool = False, calculator: bool = False) -> tuple[dict[str, Any], str]:
     w = world.new_world(task.get("world_patch"))
-    reg = world.registry(w)
+    reg = world.registry(w, calculator=calculator)
     tr = Trace()
     if calendar:     # harness.dates: resolved weekdays, no date arithmetic for the model
         notes = [calendar_note(date.fromisoformat(world.NOW["date"]), time=world.NOW["time"])]
     else:
         notes = [f"Today is {world.NOW['weekday']} {world.NOW['date']}, {world.NOW['time']}."]
+    if calculator:
+        notes.append(world.CALC_NOTE)
     res = solve_tools(model, task["request"], reg, strategy, plan=tcfg, max_rounds=max_rounds,
                       react_max_tokens=react_max_tokens, notes=notes, trace=tr)
     ok, failed = world.check(task, w, res.answer)
@@ -169,7 +171,7 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
         n_calls += len(res.plan.executed)
     if res.think_plan is not None:
         n_calls += len(res.think_plan.executed)
-    rec = {"kind": task["kind"], "observe": task["observe"], "calendar": calendar,
+    rec = {"kind": task["kind"], "observe": task["observe"], "calendar": calendar, "calculator": calculator,
            "status": res.status, "stages": res.stages,
            "fallback_used": res.fallback_used, "plan_status": res.plan.status if res.plan else None,
            "plan_repairs": res.plan.n_repairs if res.plan else None,
@@ -190,7 +192,9 @@ def _summarize(records: list[dict[str, Any]]) -> str:
         rs_s = [r for r in records if r["suite"] == suite]
         if not rs_s:
             continue
-        conds = [f"{suite}_{s}" for s in STRATEGIES if any(r["condition"] == f"{suite}_{s}" for r in rs_s)]
+        present = {r["condition"] for r in rs_s}
+        conds = [c for s in STRATEGIES for c in sorted(present)
+                 if c == f"{suite}_{s}" or c.startswith(f"{suite}_{s}+")]
         L += [f"## {suite}", "",
               "| condition | correct [95% CI] | fallback runs | median tok | median s | median model calls | n |",
               "|---|---|---|---|---|---|---|"]
@@ -216,6 +220,11 @@ def _summarize(records: list[dict[str, Any]]) -> str:
                   ("plan_react", "react"), ("plan_think", "plan_react"),
                   ("plan_respond", "plan"), ("adaptive", "plan"), ("adaptive", "plan_respond"),
                   ("adaptive", "react"))]
+        # split variants (`+calculator`): the same strategy pairs within a variant,
+        # and each variant against its base condition
+        sufs = sorted({c[len(c.split("+")[0]):] for c in conds if "+" in c})
+        pairs += [(a + x, b + x) for x in sufs for a, b in pairs]
+        pairs += [(c, c.split("+")[0]) for c in conds if "+" in c]
         lines = [f"- {a} − {b}: {stats.paired(rs_s, a, b).fmt()}" for a, b in pairs if a in conds and b in conds]
         if lines:
             L += ["Paired (by problem):", ""] + lines + [""]
@@ -246,10 +255,17 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--no-logs", action="store_true")
     ap.add_argument("--calendar", choices=("on", "off"), default=None,
                     help="override assistant.calendar (the weekday->date note)")
+    ap.add_argument("--calculator", choices=("on", "off"), default=None,
+                    help="override assistant.calculator (a `calc` tool in the assistant world)")
+    ap.add_argument("--split-by", default=None, metavar="FIELD[,FIELD]",
+                    help="with --summarize: a record whose FIELD is true gets `+FIELD` on its condition")
     args = ap.parse_args(argv)
     if args.summarize:
         recs = [json.loads(line) for d in args.summarize
                 for line in (Path(d) / "runs.jsonl").read_text().splitlines() if line.strip()]
+        split = [f.strip() for f in (args.split_by or "").split(",") if f.strip()]
+        for r in recs:
+            r["condition"] += "".join(f"+{f}" for f in split if r.get(f))
         print(_summarize(recs))
         return 0
     if not args.config:
@@ -289,6 +305,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                        temperature=temperature)
     ac = cfg.get("assistant") or {}
     calendar = bool(ac.get("calendar", False)) if args.calendar is None else args.calendar == "on"
+    calculator = bool(ac.get("calculator", False)) if args.calculator is None else args.calculator == "on"
     asst_name = Path(cfg["paths"]["assistant_dataset"]).name if "assistant" in suites else None
     tcfg = ToolPlanConfig(**(ac.get("toolplan") or {}), temperature=temperature)
     model = None if args.stub else harness_bridge.model_from_cfg(cfg["local_model"])
@@ -303,7 +320,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         logs_dir.mkdir(parents=True, exist_ok=True)
     total = sum(n_runs for suite, _ in jobs for s in strategies if s in SUITE_STRATEGIES[suite])
     print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
-          f"= {total} runs · {'stub' if args.stub else cfg['local_model']['model_name']}")
+          f"= {total} runs · {'stub' if args.stub else cfg['local_model']['model_name']} "
+          f"· calendar={calendar} calculator={calculator}")
     print(f"run dir: {run_dir}\n" + "-" * 78)
 
     records: list[dict[str, Any]] = []
@@ -328,7 +346,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                         rec, log = run_assistant(m, item, strategy, tcfg=tcfg,
                                                  max_rounds=int(ac.get("max_rounds", 10)),
                                                  react_max_tokens=int(ac.get("react_max_tokens", 2048)),
-                                                 calendar=calendar)
+                                                 calendar=calendar, calculator=calculator)
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
                            "run_idx": run_idx, "model": "stub" if args.stub else cfg["local_model"]["model_name"],
                            **({"dataset": asst_name} if suite == "assistant" else {}), **rec}
