@@ -7,6 +7,10 @@
                 repeat a side effect).
     plan_think  plan; if it still fails, plan again with thinking on, reusing
                 the calls that already ran.
+    plan_respond  plan without an answer; the reply is written after the
+                steps run, from their results (ToolPlanConfig.respond).
+    adaptive    plan_respond, and the plan may stop at `"more": true` to see
+                results before planning the rest (up to 4 segments).
 
 The same split as `strategies` for numeric problems. A fallback fires on a
 visible failure (invalid plan, tool error, a reference into an empty result).
@@ -25,7 +29,11 @@ from .toolplan import ToolPlanConfig, ToolPlanResult, solve_toolplan, _short
 from .tools import ToolRegistry
 from .trace import Trace
 
-STRATEGIES = ("plan", "react", "plan_react", "plan_think")
+STRATEGIES = ("plan", "react", "plan_react", "plan_think", "plan_respond", "adaptive")
+
+# Plan variants: ToolPlanConfig overrides, no fallback.
+PLAN_VARIANTS = {"plan_respond": {"respond": True},
+                 "adaptive": {"respond": True, "max_segments": 4}}
 
 REACT_SYSTEM = ("You complete the user's request with the tools. Call tools as needed, look at "
                 "each result before deciding the next step, and when the request is done, reply "
@@ -91,6 +99,8 @@ def solve_tools(model: Model, request: str, registry: ToolRegistry, strategy: st
     if strategy not in STRATEGIES:
         raise ValueError(f"unknown strategy {strategy!r}; one of {STRATEGIES}")
     pcfg = plan or ToolPlanConfig()
+    if strategy in PLAN_VARIANTS:
+        pcfg = replace(pcfg, **PLAN_VARIANTS[strategy])
     trace = trace or Trace()
     out = ToolStrategyResult(strategy, "model_error", None, trace=trace)
 
@@ -116,7 +126,7 @@ def solve_tools(model: Model, request: str, registry: ToolRegistry, strategy: st
     first = solve_toolplan(model, request, registry, config=pcfg, notes=notes, trace=trace)
     out.plan = first
     out.status, out.answer, out.error = first.status, first.answer, first.error
-    if first.ok or strategy == "plan" or first.status == "model_error":
+    if first.ok or strategy not in ("plan_react", "plan_think") or first.status == "model_error":
         return out
 
     trace.event("fallback", strategy=strategy, plan_status=first.status)

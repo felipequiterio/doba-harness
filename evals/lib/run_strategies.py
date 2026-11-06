@@ -1,12 +1,15 @@
 """
 run_strategies — orchestrator for eval 010 (ReAct vs plan-and-execute vs both).
 
-Four strategies from the harness core, on two suites:
+Strategies from the harness core, on two suites:
 
     plan        write the whole plan, validate, run, repair
     react       one round of tool calls at a time (run_agent)
     plan_react  plan; on a visible failure, ReAct with what the plan did
     plan_think  plan; on a visible failure, plan again with thinking on
+    plan_respond  (assistant only) plan; the reply is written after the steps run
+    adaptive    (assistant only) plan_respond, and a plan may stop at
+                "more": true to see results before planning the rest
 
     astro       eval 009's 38 astrodynamics problems: fully specified up front,
                 calculator only. Cards picked by the model (009's best
@@ -25,6 +28,7 @@ Run:
     cd evals && uv run python -m lib.run_strategies --config 010-strategies/config.yaml --stub
     cd evals && uv run python -m lib.run_strategies --config 010-strategies/config.yaml \\
         --suites assistant --strategies plan,react --n-runs 1
+    cd evals && uv run python -m lib.run_strategies --summarize results/A results/B   # merge runs
 """
 
 from __future__ import annotations
@@ -40,9 +44,9 @@ from typing import Any, Optional
 from harness import Reply, ScriptedModel, ToolCall, Trace
 from harness.program import ProgramConfig
 from harness.react import ReactConfig
-from harness.strategies import STRATEGIES, solve_numeric
+from harness.strategies import STRATEGIES as NUMERIC_STRATEGIES, solve_numeric
 from harness.toolplan import ToolPlanConfig
-from harness.toolstrategies import solve_tools
+from harness.toolstrategies import STRATEGIES as TOOL_STRATEGIES, solve_tools
 
 from . import assistant_world as world
 from . import harness_bridge
@@ -54,6 +58,8 @@ from .run_knowledge import RAG_HEADER
 from .scoring import score_answer
 
 SUITES = ("astro", "assistant")
+STRATEGIES = NUMERIC_STRATEGIES + tuple(s for s in TOOL_STRATEGIES if s not in NUMERIC_STRATEGIES)
+SUITE_STRATEGIES = {"astro": NUMERIC_STRATEGIES, "assistant": TOOL_STRATEGIES}
 
 
 # --- stubs (wiring smoke, no model) ------------------------------------------
@@ -76,11 +82,17 @@ def assistant_stub(task: dict[str, Any]) -> ScriptedModel:
 
     def reply(messages, kw):
         fmt = kw.get("format") or {}
-        if "steps" in (fmt.get("properties") or {}):
+        props = fmt.get("properties") or {}
+        if "steps" in props:
+            steps = [{"name": f"s{i}", "tool": n, "args": a} for i, (n, a) in enumerate(calls, 1)]
             if "Your plan has problems" in messages[-1]["content"]:   # a golden call failed on purpose
-                return json.dumps({"steps": [], "answer": answer})
-            return json.dumps({"steps": [{"name": f"s{i}", "tool": n, "args": a}
-                                         for i, (n, a) in enumerate(calls, 1)], "answer": answer})
+                steps = []
+            out: dict[str, Any] = {"steps": steps}
+            if "more" in props:
+                out["more"] = False
+            if "answer" in props:
+                out["answer"] = answer
+            return json.dumps(out)
         n_done = sum(1 for m in messages if m["role"] == "tool")
         if kw.get("tools") and n_done < len(calls):
             name, args = calls[n_done]
@@ -155,6 +167,7 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
     rec = {"kind": task["kind"], "observe": task["observe"], "status": res.status, "stages": res.stages,
            "fallback_used": res.fallback_used, "plan_status": res.plan.status if res.plan else None,
            "plan_repairs": res.plan.n_repairs if res.plan else None,
+           "plan_segments": res.plan.n_segments if res.plan else None,
            "n_tool_calls": n_calls, "writes": [n for n, _ in w["_writes"]],
            "answer": res.answer, "failed_checks": failed, "answer_correct": ok, **_trace_fields(tr)}
     log = (f"REQUEST: {task['request']}\n\n{res.render()}\n\nWORLD WRITES: {w['_writes']}\n"
@@ -194,7 +207,9 @@ def _summarize(records: list[dict[str, Any]]) -> str:
             L.append("")
         pairs = [(f"{suite}_{a}", f"{suite}_{b}") for a, b in
                  (("react", "plan"), ("plan_react", "plan"), ("plan_think", "plan"),
-                  ("plan_react", "react"), ("plan_think", "plan_react"))]
+                  ("plan_react", "react"), ("plan_think", "plan_react"),
+                  ("plan_respond", "plan"), ("adaptive", "plan"), ("adaptive", "plan_respond"),
+                  ("adaptive", "react"))]
         lines = [f"- {a} − {b}: {stats.paired(rs_s, a, b).fmt()}" for a, b in pairs if a in conds and b in conds]
         if lines:
             L += ["Paired (by problem):", ""] + lines + [""]
@@ -214,7 +229,9 @@ def _summarize(records: list[dict[str, Any]]) -> str:
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Eval 010 — ReAct vs plan-and-execute vs both.")
-    ap.add_argument("--config", required=True)
+    ap.add_argument("--config", default=None)
+    ap.add_argument("--summarize", nargs="+", metavar="RUN_DIR",
+                    help="print one summary over the runs.jsonl of these run dirs, then exit")
     ap.add_argument("--suites", default=",".join(SUITES))
     ap.add_argument("--strategies", default=None, help=f"comma list from {list(STRATEGIES)}")
     ap.add_argument("--problems", default=None, help="comma list of ids (either suite)")
@@ -222,6 +239,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--stub", action="store_true")
     ap.add_argument("--no-logs", action="store_true")
     args = ap.parse_args(argv)
+    if args.summarize:
+        recs = [json.loads(line) for d in args.summarize
+                for line in (Path(d) / "runs.jsonl").read_text().splitlines() if line.strip()]
+        print(_summarize(recs))
+        return 0
+    if not args.config:
+        ap.error("--config is required")
 
     cfg = runlib._load_config(Path(args.config))
     suites = [s.strip() for s in args.suites.split(",") if s.strip()]
@@ -267,7 +291,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     logs_dir = None if args.no_logs else run_dir / "logs"
     if logs_dir:
         logs_dir.mkdir(parents=True, exist_ok=True)
-    total = len(jobs) * len(strategies) * n_runs
+    total = sum(n_runs for suite, _ in jobs for s in strategies if s in SUITE_STRATEGIES[suite])
     print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
           f"= {total} runs · {'stub' if args.stub else cfg['local_model']['model_name']}")
     print(f"run dir: {run_dir}\n" + "-" * 78)
@@ -278,6 +302,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     with out_path.open("a") as fh:
         for suite, item in jobs:
             for strategy in strategies:
+                if strategy not in SUITE_STRATEGIES[suite]:
+                    continue
                 cond = f"{suite}_{strategy}"
                 for run_idx in range(n_runs):
                     cell += 1

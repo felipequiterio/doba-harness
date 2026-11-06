@@ -18,8 +18,8 @@ It gets ported to TypeScript once it is stable.
 | `agent.py` | Native tool-calling loop for open-ended tasks. The round cap counts round-trips, reasoning is never replayed, and a `stop_tools` call (`answer`) ends the loop with a structured result. |
 | `react.py` | ReAct for numeric problems: `calc(expr, name?)` stores named values, `answer(value)` ends the run. Same inputs as `solve_program`. |
 | `strategies.py` | `solve_numeric(strategy=...)`: `plan`, `react`, `plan_react` (ReAct after a failed plan, told what it computed) and `plan_think` (replan with thinking on). Inputs extracted once; one trace. |
-| `toolplan.py` | Plan-and-execute over tools: steps are tool calls whose args reference earlier results (`$who[0].email`, `{$who[0].name}`). Validated before running; on a tool error or a bad reference, repaired with the results so far. Unchanged steps that already ran are reused, so a repair never re-sends an email. |
-| `toolstrategies.py` | `solve_tools(strategy=...)`: the same four strategies for tool requests. |
+| `toolplan.py` | Plan-and-execute over tools: steps are tool calls whose args reference earlier results (`$who[0].email`, `{$who[0].name}`). Validated before running; on a tool error or a bad reference, repaired with the results so far. Unchanged steps that already ran are reused, so a repair never re-sends an email. Options: `respond` (the reply is written after the steps run, from their results) and `max_segments` (a plan may end with `"more": true`, see the results, and plan the rest). |
+| `toolstrategies.py` | `solve_tools(strategy=...)`: the same four strategies for tool requests, plus `plan_respond` and `adaptive` (respond + segments). |
 | `trace.py` | Per call: tokens, latency, why it stopped, and context used vs `num_ctx`. Per run: events (rejected plans, repairs). |
 
 ```python
@@ -58,7 +58,7 @@ Design rules, each traced to an eval finding:
 - **Detect cut-offs.** A reply that stops at the token cap is treated as
   incomplete, and calls near `num_ctx` are flagged in the trace.
 
-Eval 010 (`evals/010-strategies`) compares the four strategies on astro and on a
+Eval 010 (`evals/010-strategies`) compares the strategies on astro and on a
 fake assistant world.
 
 Not built yet: self-consistency (sample k plans and vote), a budget manager

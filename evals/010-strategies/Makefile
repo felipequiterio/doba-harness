@@ -3,13 +3,14 @@
 #   make smoke     — stub, no Ollama, every suite × strategy wired (<2 s)
 #   make assistant — 30 assistant requests × 4 strategies × N=3 = 360 runs
 #   make astro     — 38 astro problems × 4 strategies × N=3 = 456 runs
+#   make respond   — assistant: plan_respond + adaptive (180 runs)
 #   make run       — both
 
 ROOT       := ..
 PY         := cd $(ROOT) && uv run python
 CONFIG     := $(abspath config.yaml)
 
-.PHONY: help smoke assistant astro run list-runs
+.PHONY: help smoke assistant respond astro run list-runs
 
 help:
 	@awk 'BEGIN {FS = ":.*?##"} /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -19,6 +20,9 @@ smoke: ## Stub end-to-end (no model): every suite × strategy, N=1.
 
 assistant: ## Assistant suite: 30 requests × 4 strategies × N=3.
 	$(PY) -m lib.run_strategies --config $(CONFIG) --suites assistant
+
+respond: ## Assistant: plan_respond + adaptive × N=3.
+	$(PY) -m lib.run_strategies --config $(CONFIG) --suites assistant --strategies plan_respond,adaptive
 
 astro: ## Astro suite: 38 problems × 4 strategies × N=3.
 	$(PY) -m lib.run_strategies --config $(CONFIG) --suites astro

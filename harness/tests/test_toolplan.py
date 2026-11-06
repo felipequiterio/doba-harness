@@ -139,3 +139,89 @@ def test_tool_strategies_react_and_fallbacks():
     res = solve_tools(ScriptedModel([reply2]), "email Ana", reg, "plan_think")
     assert res.ok and res.stages == ["plan", "plan_think"] and len(state["sent"]) == 1
     assert res.think_plan.attempts[0].executed[0].reused
+
+
+# --- respond and segments -----------------------------------------------------
+
+from harness.toolplan import ToolPlanConfig  # noqa: E402
+
+
+def test_schema_variants():
+    s = toolplan_schema(["a"], answer=False, more=True)
+    assert s["required"] == ["steps", "more"] and "answer" not in s["properties"]
+
+
+def test_respond_writes_the_answer_after_the_steps_ran():
+    state, reg = make_world()
+    p = json.dumps({"steps": [{"name": "who", "tool": "find_contact", "args": {"name": "Ana"}}]})
+    m = ScriptedModel([p, "Ana's email is ana@x.com."])
+    res = solve_toolplan(m, "what is Ana's email?", reg, config=ToolPlanConfig(respond=True))
+    assert res.ok and res.responded and res.answer == "Ana's email is ana@x.com."
+    assert "answer" not in m.calls[0]["format"]["properties"]
+    respond = m.calls[1]["messages"][-1]["content"]
+    assert m.calls[1].get("format") is None
+    assert 'find_contact({"name": "Ana"}) -> [{"name": "Ana Souza", "email": "ana@x.com"}]' in respond
+
+
+def test_respond_says_when_no_tool_ran():
+    _, reg = make_world()
+    m = ScriptedModel([json.dumps({"steps": []}), "I did not send anything."])
+    res = solve_toolplan(m, "email Ana", reg, config=ToolPlanConfig(respond=True))
+    assert res.ok and "No tool was called." in m.calls[1]["messages"][-1]["content"]
+
+
+def test_segments_see_results_and_refer_to_earlier_steps():
+    state, reg = make_world()
+    seg1 = json.dumps({"steps": [{"name": "who", "tool": "find_contact", "args": {"name": "Ana"}}],
+                       "more": True})
+    seg2 = json.dumps({"steps": [{"name": "mail", "tool": "send_email",
+                                  "args": {"to": "$who[0].email", "body": "Hi"}}], "more": False})
+    m = ScriptedModel([seg1, seg2, "Sent."])
+    cfg = ToolPlanConfig(respond=True, max_segments=3)
+    res = solve_toolplan(m, "email Ana", reg, config=cfg)
+    assert res.ok and res.answer == "Sent." and state["sent"] == [("ana@x.com", "Hi")]
+    assert res.n_segments == 2 and [a.role for a in res.attempts] == ["plan", "replan"]
+    nxt = m.calls[1]["messages"][-1]["content"]
+    assert "ana@x.com" in nxt and "do not repeat" in nxt
+    assert len(res.executed) == 2 and set(res.results) == {"who", "mail"}
+
+
+def test_a_name_from_an_earlier_segment_cannot_be_reused():
+    _, reg = make_world()
+    seg1 = json.dumps({"steps": [{"name": "who", "tool": "find_contact", "args": {"name": "Ana"}}], "more": True})
+    dup = json.dumps({"steps": [{"name": "who", "tool": "find_contact", "args": {"name": "Bo"}}], "more": False})
+    ok = json.dumps({"steps": [], "more": False})
+    m = ScriptedModel([seg1, dup, ok, "done"])
+    res = solve_toolplan(m, "t", reg, config=ToolPlanConfig(respond=True, max_segments=3))
+    assert res.ok and [a.role for a in res.attempts] == ["plan", "replan", "repair"]
+    assert "already used" in m.calls[2]["messages"][-1]["content"]
+
+
+def test_segment_budget_ends_the_plan():
+    _, reg = make_world()
+    more = json.dumps({"steps": [], "more": True})
+    m = ScriptedModel([more, more, "ok"])
+    res = solve_toolplan(m, "t", reg, config=ToolPlanConfig(respond=True, max_segments=2))
+    assert res.ok and res.n_segments == 2 and len(m.calls) == 3
+
+
+def test_segments_without_respond_use_the_last_answer_template():
+    _, reg = make_world()
+    seg1 = json.dumps({"steps": [{"name": "who", "tool": "find_contact", "args": {"name": "Ana"}}],
+                       "more": True, "answer": "ignored"})
+    seg2 = json.dumps({"steps": [], "more": False, "answer": "It is {$who[0].email}."})
+    res = solve_toolplan(ScriptedModel([seg1, seg2]), "t", reg, config=ToolPlanConfig(max_segments=2))
+    assert res.ok and res.answer == "It is ana@x.com." and not res.responded
+
+
+def test_plan_variants_in_solve_tools():
+    state, reg = make_world()
+    seg1 = json.dumps({"steps": [{"name": "who", "tool": "find_contact", "args": {"name": "Ana"}}], "more": True})
+    seg2 = json.dumps({"steps": [{"name": "m", "tool": "send_email",
+                                  "args": {"to": "$who[0].email", "body": "x"}}], "more": False})
+    res = solve_tools(ScriptedModel([seg1, seg2, "Sent."]), "email Ana", reg, "adaptive")
+    assert res.ok and res.stages == ["plan"] and res.answer == "Sent." and len(state["sent"]) == 1
+    _, reg = make_world()
+    m = ScriptedModel([json.dumps({"steps": []}), "Nothing to do."])
+    res = solve_tools(m, "hi", reg, "plan_respond")
+    assert res.ok and "more" not in m.calls[0]["format"]["properties"]

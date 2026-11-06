@@ -20,9 +20,21 @@ bounded repair. Tools have side effects, so a repaired plan does not re-run
 the steps it kept unchanged: the longest unchanged prefix of already-run
 steps reuses their results.
 
-What it cannot do is decide from a result it has not seen yet ("if the
-slot is taken, pick another"). That is ReAct's job, and the reason the
-strategies in `toolstrategies` fall back to it.
+By default the plan cannot decide from a result it has not seen yet ("if
+the slot is taken, pick another"), and its `answer` is written before any
+tool ran. Two options in `ToolPlanConfig` lift that:
+
+    respond=True      the plan has no `answer`; after the steps run, one more
+                      call sees the calls and their results and writes the
+                      reply (no number or claim written blind).
+    max_segments=N    the plan may end with `"more": true`: its steps run,
+                      the model sees their results and plans the next
+                      segment, which may refer to any earlier step. At most
+                      N segments, each validated and repaired on its own.
+
+With both, the plan is written in as few rounds as the request allows: one
+for a request fully specified up front, more where a result decides what
+comes next.
 """
 
 from __future__ import annotations
@@ -30,7 +42,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from .model import Model, Reply
 from .tools import ToolRegistry, check_args
@@ -56,19 +68,30 @@ class ToolPlanConfig:
     repair_max_tokens: int = 4096
     temperature: float = 0.2
     structured: bool = True
-    max_result_chars: int = 600       # per result, in a repair prompt
+    max_result_chars: int = 600       # per result, in a repair or next-segment prompt
+    respond: bool = False             # write the reply after the steps run, from their results
+    max_segments: int = 1             # >1: a plan may stop at "more": true and plan the rest after
+    respond_think: Optional[bool] = False
+    respond_max_tokens: int = 1024
+    respond_max_result_chars: int = 2000
+
+    @property
+    def segmented(self) -> bool:
+        return self.max_segments > 1
 
 
-def toolplan_schema(tool_names: Sequence[str]) -> dict[str, Any]:
+def toolplan_schema(tool_names: Sequence[str], *, answer: bool = True, more: bool = False) -> dict[str, Any]:
     step = {"type": "object",
             "properties": {"name": {"type": "string"},
                            "tool": {"type": "string", "enum": list(tool_names)},
                            "args": {"type": "object"}},
             "required": ["name", "tool", "args"], "additionalProperties": False}
-    return {"type": "object",
-            "properties": {"steps": {"type": "array", "items": step},
-                           "answer": {"type": "string"}},
-            "required": ["steps", "answer"], "additionalProperties": False}
+    props: dict[str, Any] = {"steps": {"type": "array", "items": step}}
+    if more:
+        props["more"] = {"type": "boolean"}
+    if answer:
+        props["answer"] = {"type": "string"}
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
 
 
 @dataclass
@@ -86,10 +109,15 @@ class ToolStep:
 class ToolPlan:
     steps: list[ToolStep]
     answer: str
+    more: Optional[bool] = None        # None: the plan had no "more" field
 
-    def to_json(self) -> str:
-        return json.dumps({"steps": [{"name": s.name, "tool": s.tool, "args": s.args} for s in self.steps],
-                           "answer": self.answer})
+    def to_json(self, answer: bool = True) -> str:
+        d: dict[str, Any] = {"steps": [{"name": s.name, "tool": s.tool, "args": s.args} for s in self.steps]}
+        if self.more is not None:
+            d["more"] = self.more
+        if answer:
+            d["answer"] = self.answer
+        return json.dumps(d)
 
 
 @dataclass
@@ -109,6 +137,7 @@ class ToolPlanAttempt:
     issues: list[str]
     executed: list[Executed] = field(default_factory=list)
     reply: str = ""
+    segment: int = 0
 
 
 @dataclass
@@ -120,6 +149,11 @@ class ToolPlanResult:
     attempts: list[ToolPlanAttempt]
     trace: Trace
     error: Optional[str] = None
+    responded: bool = False             # the answer came from the post-execution reply call
+
+    @property
+    def n_segments(self) -> int:
+        return 1 + max((a.segment for a in self.attempts), default=0)
 
     @property
     def ok(self) -> bool:
@@ -137,7 +171,7 @@ class ToolPlanResult:
     def render(self) -> str:
         out = []
         for n, a in enumerate(self.attempts, 1):
-            out.append(f"== attempt {n} ({a.role}) ==")
+            out.append(f"== attempt {n} ({a.role}, segment {a.segment + 1}) ==")
             if a.plan is None:
                 out.append(f"reply: {a.reply[:1500]}")
             else:
@@ -148,8 +182,13 @@ class ToolPlanResult:
                            f"  =>  {_short(e.value, 200)}" + (" (reused)" if e.reused else "") if e.ok
                            else f"  =>  ERROR {e.error}")
                     out.append(f"  [{i}] {s.name} = {s.tool}({json.dumps(s.args, default=str)}){res}")
-                out.append(f"  answer: {a.plan.answer}")
+                if a.plan.more is not None:
+                    out.append(f"  more: {a.plan.more}")
+                if not self.responded:
+                    out.append(f"  answer: {a.plan.answer}")
             out += [f"  ! {i}" for i in a.issues]
+        if self.responded:
+            out.append("== reply written after the steps ran")
         out.append(f"== {self.status}: answer={self.answer!r}" + (f" error={self.error}" if self.error else ""))
         return "\n".join(out)
 
@@ -184,7 +223,9 @@ def parse_toolplan(text: str, truncated: bool = False) -> tuple[Optional[ToolPla
         if args is not None and not isinstance(args, dict):
             issues.append(f"step {n} `{s.get('name')}`: args must be an object.")
     answer = data.get("answer")
-    return ToolPlan(steps, answer if isinstance(answer, str) else ""), issues
+    more = data.get("more")
+    return ToolPlan(steps, answer if isinstance(answer, str) else "",
+                    bool(more) if more is not None else None), issues
 
 
 def _refs_in(v: Any) -> list[str]:
@@ -199,11 +240,13 @@ def _refs_in(v: Any) -> list[str]:
     return []
 
 
-def validate_toolplan(plan: ToolPlan, registry: ToolRegistry, max_steps: int) -> list[str]:
+def validate_toolplan(plan: ToolPlan, registry: ToolRegistry, max_steps: int,
+                      known: Iterable[str] = ()) -> list[str]:
+    """`known`: step names from earlier segments, which the plan may refer to."""
     issues: list[str] = []
     if len(plan.steps) > max_steps:
         issues.append(f"the plan has {len(plan.steps)} steps; the limit is {max_steps}.")
-    seen: set[str] = set()
+    seen: set[str] = set(known)
     for n, s in enumerate(plan.steps, 1):
         where = f"step {n} `{s.name}`"
         if not s.name.isidentifier():
@@ -274,11 +317,13 @@ def resolve(v: Any, results: Mapping[str, Any]) -> Any:
     return v
 
 
-def execute_toolplan(plan: ToolPlan, registry: ToolRegistry,
-                     reusable: Sequence[Executed] = ()) -> tuple[list[Executed], dict[str, Any], Optional[str]]:
+def execute_toolplan(plan: ToolPlan, registry: ToolRegistry, reusable: Sequence[Executed] = (),
+                     prior: Optional[Mapping[str, Any]] = None
+                     ) -> tuple[list[Executed], dict[str, Any], Optional[str]]:
     """Run the steps in order. The longest prefix equal to `reusable` (steps
-    that already ran and succeeded) is not re-run."""
-    results: dict[str, Any] = {}
+    that already ran and succeeded) is not re-run. `prior`: results of
+    earlier segments, available to references (and returned with the new ones)."""
+    results: dict[str, Any] = dict(prior or {})
     done: list[Executed] = []
     prefix = True
     for n, s in enumerate(plan.steps, 1):
@@ -311,25 +356,63 @@ def catalogue(registry: ToolRegistry) -> str:
     return "\n".join(lines)
 
 
-EXAMPLE = ('{"steps": [{"name": "who", "tool": "find_contact", "args": {"name": "Ana"}}, '
-           '{"name": "mail", "tool": "send_email", "args": {"to": "$who.email", '
-           '"subject": "Lunch", "body": "Are you free at 1?"}}], "answer": "Sent to {$who.email}."}')
+_EXAMPLE_STEPS = [{"name": "who", "tool": "find_contact", "args": {"name": "Ana"}},
+                  {"name": "mail", "tool": "send_email",
+                   "args": {"to": "$who.email", "subject": "Lunch", "body": "Are you free at 1?"}}]
+EXAMPLE = json.dumps({"steps": _EXAMPLE_STEPS, "answer": "Sent to {$who.email}."})
+
+RESPOND_SYSTEM = ("You write the reply to the user after their request was handled by tool calls. "
+                  "Use only what the calls listed below did and returned. If something the request "
+                  "asked for was not done, or a call failed, say so plainly. Never invent data. "
+                  "Reply briefly, in the language of the request.")
+
+
+def system_prompt(cfg: ToolPlanConfig) -> str:
+    if not cfg.respond and not cfg.segmented:
+        return SYSTEM
+    s = "You complete a request by writing a PLAN: an ordered list of tool calls that the system runs for you"
+    s += (". After they run, you write the reply to the user from their results." if cfg.respond
+          else ", then a reply to the user.")
+    s += " You do not see results while you write a plan, so a step uses earlier results through references."
+    if cfg.segmented:
+        s += (' When what to do next depends on a result you have not seen, end the plan there with '
+              '"more": true: its steps run, you see their results, and you plan the rest.')
+    return s
 
 
 def toolplan_prompt(request: str, registry: ToolRegistry, *, context: str = "",
-                    notes: Sequence[str] = ()) -> str:
+                    notes: Sequence[str] = (), respond: bool = False, segmented: bool = False) -> str:
     rules = ["A step's args may refer to an earlier step's result: \"$name\" (the whole result), "
              "\"$name.field\", \"$name[0].field\". Inside a longer text write {$name.field}.",
-             "Step names are new: letters, digits and _.",
-             '"answer" is your reply to the user. It may use {$name.field} references. If the '
-             'request needs no tool, use an empty steps list.',
-             *notes]
+             "Step names are new: letters, digits and _."]
+    if respond:
+        rules.append("An action is done only if a step does it: plan every call the request needs. "
+                     "You write the reply to the user later, from the results, so the plan has no answer.")
+    else:
+        rules.append('"answer" is your reply to the user. It may use {$name.field} references. If the '
+                     'request needs no tool, use an empty steps list.')
+    if segmented:
+        rules.append('"more": true means "run these steps and show me the results; I will plan the '
+                     'rest". Use it when the next call depends on a result you cannot predict (which '
+                     'item matches, whether something exists or is free, a value you must read). '
+                     'Use "more": false when the steps finish the request.')
+    rules += list(notes)
+    example: dict[str, Any] = {"steps": _EXAMPLE_STEPS}
+    if segmented:
+        example["more"] = False
+    if not respond:
+        example["answer"] = "Sent to {$who.email}."
     return (f"REQUEST:\n{request.strip()}\n\n"
             + (f"{context.strip()}\n\n" if context.strip() else "")
             + f"TOOLS:\n{catalogue(registry)}\n\n"
             + "RULES:\n" + "\n".join(f"- {r}" for r in rules) + "\n\n"
-            + f"Example of the format (not this request):\n{EXAMPLE}\n\n"
+            + f"Example of the format (not this request):\n{json.dumps(example)}\n\n"
             + "Reply with the JSON plan only.")
+
+
+def _call_line(e: Executed, max_chars: int, name: bool = True) -> str:
+    call = (f"{e.step.name} = " if name else "") + f"{e.step.tool}({json.dumps(e.step.args, default=str)})"
+    return f"- {call} -> " + (_short(e.value, max_chars) if e.ok else f"ERROR {e.error}")
 
 
 def _repair_prompt(issues: Sequence[str], executed: Sequence[Executed], max_chars: int) -> str:
@@ -338,66 +421,120 @@ def _repair_prompt(issues: Sequence[str], executed: Sequence[Executed], max_char
     if ok:
         lines += ["", "Steps that already ran, with their results (keep them unchanged and they "
                       "will not run again):"]
-        lines += [f"- {e.step.name} = {e.step.tool}({json.dumps(e.step.args, default=str)}) -> "
-                  f"{_short(e.value, max_chars)}" for e in ok]
+        lines += [_call_line(e, max_chars) for e in ok]
     lines += ["", "Reply with the corrected COMPLETE plan as JSON, in the same format."]
     return "\n".join(lines)
+
+
+def _next_prompt(executed: Sequence[Executed], max_chars: int) -> str:
+    lines = ["These steps ran (their effects are done; do not repeat them):"]
+    lines += [_call_line(e, max_chars) for e in executed] or ["- (no steps)"]
+    lines += ["", "Plan the next steps, in the same JSON format. You may refer to any earlier step "
+                  'by name; new step names must be unused. Set "more": false when these steps '
+                  "finish the request (an empty steps list if nothing is left to do)."]
+    return "\n".join(lines)
+
+
+def respond_prompt(request: str, executed: Sequence[Executed], *, notes: Sequence[str] = (),
+                   max_chars: int = 2000) -> str:
+    calls = [_call_line(e, max_chars, name=False) for e in executed] or ["No tool was called."]
+    return (f"REQUEST:\n{request.strip()}\n\n"
+            + ("".join(f"{n}\n" for n in notes) + "\n" if notes else "")
+            + "CALLS THAT RAN, in order:\n" + "\n".join(calls) + "\n\n"
+            + "Write the reply to the user.")
 
 
 def solve_toolplan(model: Model, request: str, registry: ToolRegistry, *,
                    config: Optional[ToolPlanConfig] = None, context: str = "",
                    notes: Sequence[str] = (), reusable: Sequence[Executed] = (),
-                   system: str = SYSTEM, trace: Optional[Trace] = None) -> ToolPlanResult:
+                   system: Optional[str] = None, trace: Optional[Trace] = None) -> ToolPlanResult:
     """`reusable`: successful calls from an earlier run, not repeated when the
     new plan starts with them."""
     cfg = config or ToolPlanConfig()
     trace = trace or Trace()
-    base = [{"role": "system", "content": system},
-            {"role": "user", "content": toolplan_prompt(request, registry, context=context, notes=notes)}]
-    messages = list(base)
+    convo = [{"role": "system", "content": system or system_prompt(cfg)},
+             {"role": "user", "content": toolplan_prompt(request, registry, context=context, notes=notes,
+                                                         respond=cfg.respond, segmented=cfg.segmented)}]
     attempts: list[ToolPlanAttempt] = []
     reuse = list(reusable)
-    schema = toolplan_schema(registry.names) if cfg.structured else None
-    for n in range(cfg.max_repairs + 1):
-        role = "plan" if n == 0 else "repair"
-        think = cfg.plan_think if n == 0 else cfg.repair_think
-        try:
-            reply: Reply = model.chat(messages, format=schema, think=think, temperature=cfg.temperature,
-                                      max_tokens=cfg.plan_max_tokens if n == 0 else cfg.repair_max_tokens)
-        except Exception as e:
-            trace.event("model_error", role=role, error=repr(e))
-            last = attempts[-1].plan if attempts else None
-            return ToolPlanResult("model_error", None, last, {}, attempts, trace, error=repr(e))
-        trace.add_call(f"tool{role}", reply, messages=messages, think=think,
-                       num_ctx=getattr(model, "num_ctx", None))
-        plan, issues = parse_toolplan(reply.content, reply.truncated)
-        executed: list[Executed] = []
-        results: dict[str, Any] = {}
-        answer: Optional[str] = None
-        kind = "invalid"
-        if plan is not None and not issues:
-            issues = validate_toolplan(plan, registry, cfg.max_steps)
-            if not issues:
-                executed, results, err = execute_toolplan(plan, registry, reuse)
-                if err:
-                    issues, kind = [err], "exec_error"
-                else:
-                    try:
-                        answer = resolve(plan.answer, results)
-                    except RefError as e:
-                        issues, kind = [f"answer: {e}."], "exec_error"
-        elif plan is None:
-            kind = "output_error"
-        attempts.append(ToolPlanAttempt(role, plan, issues, executed, reply.content))
-        reuse = [e for e in executed if e.ok] or reuse
-        if not issues:
-            trace.event("toolplan_done", attempt=n + 1)
-            return ToolPlanResult("ok", answer, plan, results, attempts, trace)
-        trace.event("toolplan_rejected", attempt=n + 1, issues=issues)
-        echo = plan.to_json() if plan is not None else (reply.content or "")[:4000]
+    schema = (toolplan_schema(registry.names, answer=not cfg.respond, more=cfg.segmented)
+              if cfg.structured else None)
+    results: dict[str, Any] = {}
+    plan: Optional[ToolPlan] = None
+    answer: Optional[str] = None
+    for seg in range(cfg.max_segments):
+        last_seg = seg + 1 == cfg.max_segments
+        base = list(convo)
         messages = list(base)
-        if echo:
-            messages.append({"role": "assistant", "content": echo})
-        messages.append({"role": "user", "content": _repair_prompt(issues, executed, cfg.max_result_chars)})
-    last = attempts[-1]
-    return ToolPlanResult(kind, None, last.plan, {}, attempts, trace, error="; ".join(last.issues))
+        kind = "invalid"
+        seg_executed: list[Executed] = []
+        for n in range(cfg.max_repairs + 1):
+            role = ("plan" if seg == 0 else "replan") if n == 0 else "repair"
+            think = cfg.plan_think if n == 0 else cfg.repair_think
+            try:
+                reply: Reply = model.chat(messages, format=schema, think=think, temperature=cfg.temperature,
+                                          max_tokens=cfg.plan_max_tokens if n == 0 else cfg.repair_max_tokens)
+            except Exception as e:
+                trace.event("model_error", role=role, error=repr(e))
+                last = attempts[-1].plan if attempts else None
+                return ToolPlanResult("model_error", None, last, results, attempts, trace, error=repr(e))
+            trace.add_call(f"tool{role}", reply, messages=messages, think=think,
+                           num_ctx=getattr(model, "num_ctx", None))
+            plan, issues = parse_toolplan(reply.content, reply.truncated)
+            executed: list[Executed] = []
+            seg_results: dict[str, Any] = {}
+            kind = "invalid"
+            if plan is not None and not issues:
+                issues = validate_toolplan(plan, registry, cfg.max_steps, known=results)
+                if not issues:
+                    executed, seg_results, err = execute_toolplan(plan, registry, reuse, prior=results)
+                    final = last_seg or not (cfg.segmented and plan.more)
+                    if err:
+                        issues, kind = [err], "exec_error"
+                    elif final and not cfg.respond:
+                        try:
+                            answer = resolve(plan.answer, seg_results)
+                        except RefError as e:
+                            issues, kind = [f"answer: {e}."], "exec_error"
+            elif plan is None:
+                kind = "output_error"
+            attempts.append(ToolPlanAttempt(role, plan, issues, executed, reply.content, segment=seg))
+            reuse = [e for e in executed if e.ok] or reuse
+            if not issues:
+                seg_executed = executed
+                results = seg_results
+                trace.event("toolplan_done", segment=seg + 1, attempt=n + 1)
+                break
+            trace.event("toolplan_rejected", segment=seg + 1, attempt=n + 1, issues=issues)
+            echo = plan.to_json(answer=not cfg.respond) if plan is not None else (reply.content or "")[:4000]
+            messages = list(base)
+            if echo:
+                messages.append({"role": "assistant", "content": echo})
+            messages.append({"role": "user", "content": _repair_prompt(issues, executed, cfg.max_result_chars)})
+        else:
+            last = attempts[-1]
+            return ToolPlanResult(kind, None, last.plan, results, attempts, trace, error="; ".join(last.issues))
+        assert plan is not None
+        if last_seg or not (cfg.segmented and plan.more):
+            break
+        reuse = []
+        convo = base + [{"role": "assistant", "content": plan.to_json(answer=not cfg.respond)},
+                        {"role": "user", "content": _next_prompt([e for e in seg_executed if e.ok],
+                                                                 cfg.max_result_chars)}]
+
+    out = ToolPlanResult("ok", answer, plan, results, attempts, trace, responded=cfg.respond)
+    if cfg.respond:
+        msgs = [{"role": "system", "content": RESPOND_SYSTEM},
+                {"role": "user", "content": respond_prompt(request, out.executed, notes=notes,
+                                                           max_chars=cfg.respond_max_result_chars)}]
+        try:
+            reply = model.chat(msgs, think=cfg.respond_think, temperature=cfg.temperature,
+                               max_tokens=cfg.respond_max_tokens)
+        except Exception as e:
+            trace.event("model_error", role="respond", error=repr(e))
+            out.status, out.error = "model_error", repr(e)
+            return out
+        trace.add_call("toolrespond", reply, messages=msgs, think=cfg.respond_think,
+                       num_ctx=getattr(model, "num_ctx", None))
+        out.answer = (reply.content or "").strip() or None
+    return out

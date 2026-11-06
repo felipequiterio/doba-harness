@@ -25,6 +25,8 @@ returns: a fake personal-assistant world.
 | `react` | native tool calls one round at a time (`run_agent`) |
 | `plan_react` | `plan`; if it still fails, ReAct, told what the plan did and why it failed |
 | `plan_think` | `plan`; if it still fails, plan again with thinking on |
+| `plan_respond` | (assistant) `plan` with no `answer`: the reply is written after the steps run, from their results |
+| `adaptive` | (assistant) `plan_respond`, and a plan may end with `"more": true` to see results and plan the rest (≤ 4 segments) |
 
 Thinking is off everywhere except `plan_think`'s second stage. A fallback
 fires only on a **visible** failure (invalid plan, math or tool error, a
@@ -62,9 +64,71 @@ reused, never re-run.
     make smoke       # stub, no model: every suite × strategy
     make assistant   # 30 × 4 strategies × N=3 = 360 runs (est. 30–60 min)
     make astro       # 38 × 4 strategies × N=3 = 456 runs (est. 45–75 min)
+    # merge run dirs into one summary:
+    cd evals && python -m lib.run_strategies --summarize 010-strategies/results/A 010-strategies/results/B
 
 `summary.md` reports correctness per condition (`<suite>_<strategy>`) with
 problem-level CIs, how often the fallback fired, tokens, model time and
 calls, the assistant split by `observe`, and paired comparisons.
 
-Not run yet.
+## Results (qwen3.5:4b, think off, N=3, 2026-11-06)
+
+Wall time: assistant 24 min (360 runs) + 9 min (the 180 `plan_respond` /
+`adaptive` runs); astro 44 min (456 runs).
+
+### assistant (30 requests)
+
+| strategy | correct [95% CI] | observe=false | observe=true | median model calls |
+|---|---|---|---|---|
+| `plan` | 34% [19–50] | 21/39 | 10/51 | 1 |
+| **`react`** | **77% [62–90]** | 32/39 | 37/51 | 3 |
+| `plan_react` | 48% [32–63] | 24/39 | 19/51 | 1 |
+| `plan_think` | 40% [24–57] | 24/39 | 12/51 | 1 |
+| `plan_respond` | 49% [32–67] | 27/39 | 17/51 | 2 |
+| `adaptive` | 53% [38–69] | 28/39 | 20/51 | 3 |
+
+Paired: react − plan **+42 pp [+24, +60]**; plan_react − react −29 pp
+[−49, −10]; adaptive − plan +19 pp [+4, +33]; adaptive − react **−23 pp
+[−38, −9]**.
+
+Why `plan` loses (its 59 failures): 16 ran the right tools but wrote the
+reply blind (asst-013: the file says revenue 120k, costs 85k; the plan's
+answer said "profit R$ 150.000"); 11 called no tool and claimed success
+("Tarefa marcada como feita" with no `complete_task`); 28 did the wrong or
+no action, mostly where the next call depends on a result. These all *run
+cleanly*, so the fallbacks rarely fire (13 and 15 of 90 runs).
+
+`plan_respond` removes the blind reply (+14 pp). `adaptive` lets the plan
+look before it acts, and the model does use it (52 of 90 runs took ≥ 2
+segments), but gains only +4 pp more: the remaining errors are the 4B
+model's own — the wrong tool (`write_file` to "mark" a task done), a
+reference to a step name it never used (`$events` after naming the step
+`search_events`, three repairs in a row), searching notes instead of the
+calendar, and long segment chains (4 segments: 0/7 correct). Native tool
+calls one at a time (`react`) stay the most reliable format for this model.
+
+### astro (38 problems)
+
+| strategy | correct [95% CI] | fallback runs | median tokens | median model s |
+|---|---|---|---|---|
+| **`plan`** | **80% [68–90]** | – | 206 | 4.0 |
+| `react` | 72% [60–82] | – | 366 | 6.5 |
+| `plan_react` | 79% [68–89] | 3 | 206 | 3.6 |
+| `plan_think` | 78% [66–89] | 2 | 210 | 3.6 |
+
+react − plan −8 pp [−20, +4] (not significant); the fallbacks fired in
+3 and 2 of 114 runs, as expected: astro errors are valid plans with a wrong
+formula.
+
+### Takeaways
+
+1. **The task decides the strategy.** Fully specified multi-step math:
+   one plan up front is as good or better than ReAct at about half the
+   tokens. Requests where a result decides the next call: ReAct, by a lot.
+2. **Fallback on visible failure does not pay** on either suite: the
+   errors that matter look like successes.
+3. **Never let a plan write the reply before the results exist.** If plans
+   are used for tools, `respond=True` should be the default.
+4. Next for the plan path on tools: a repair message that suggests the
+   closest step name for an unknown `$ref`, and routing by request type
+   (plan for fully specified computation, ReAct otherwise).
