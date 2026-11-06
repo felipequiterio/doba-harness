@@ -183,6 +183,54 @@ calls a file it wrote "the task done", asst-015 says the event "is already"
 on Friday. Plan does not gain because its give-ups are on requests it
 fails either way (no tool call, wrong file). ReAct (92%) stays well ahead.
 
+### Held-out check: 30 new assistant requests (v2)
+
+Every fix above was found on the same 30 requests, so the v1 numbers can be
+inflated. `datasets/assistant/v2-heldout.json` has 30 new requests, written
+by a separate agent that never saw the v1 failures or results: new
+phrasings and relative dates ("próxima segunda", "dia 20", "daqui a 3
+dias"), 11 with new world data (`world_patch`), 5 `mixed` (read data, then
+compute), and traps (two contacts named Ana, a WhatsApp request with no
+WhatsApp tool, conditions that turn out false). Every golden solution
+passes with grounding on, and doing nothing fails every request
+(`tests/test_assistant_world.py`). Same model, harness and settings
+(`config_heldout.yaml`, `make heldout`); nothing was tuned on v2.
+
+| strategy | v1 (tuned on) | **v2 held-out** |
+|---|---|---|
+| `plan` | 46% | 32% [17–48] |
+| **`react`** | 92% | **66% [50–80]** |
+| `adaptive` | 63% | 47% [31–62] |
+| `react`, calendar off | – | 72% [58–86] |
+
+- **The v1 numbers were inflated** (92% → 66% for ReAct). The ranking
+  holds: react − plan +33 pp [+16, +51]; adaptive − react −19 pp [−38, 0].
+- **The calendar note did not generalize:** react with it − without it
+  −7 pp [−16, +2] (not significant). Its 7-day window ends on 11-17 and
+  says "use its date from this list", so "quinta da semana que vem (dia
+  19)" was put on 11-17 (asst-h06, 3/3) — the note made a date the user
+  spelled out wrong. "Próxima segunda" still went to 11-17 in asst-h04.
+- By kind (react): lookup 9/9, write 9/9, no_tool 9/9, compare 8/9,
+  conditional 9/12, loop 5/9, **mixed 5/15**, chain 3/9, **impossible 2/9**.
+- ReAct's 31 failed runs: acting against the request (12: emails Eduarda
+  although the condition is false, marks every pending task done instead
+  of the calls only, emails Bruno when asked for a WhatsApp, picks one of
+  two Anas without asking); dates (6, above); arithmetic done in its head
+  (5: the October total off by R$ 110, the hours of the week) — the
+  assistant has no calculator; not finding a note (3: `search_notes` is a
+  literal substring match, so "seguro carro" misses "Seguro do carro" — a
+  world limitation, not only the model's); a partial answer (2); other (3).
+- Caveats from the agent that wrote v2: `translate` in the fake world does
+  not translate (asst-h27 passed anyway, 3/3 in every strategy); the reply
+  checks of h10, h14 and h15 are lenient.
+
+What this says for the harness: the strategy result stands, but the
+remaining errors on unseen requests are mostly the model doing something
+other than what was asked, plus two harness gaps — a calendar that covers
+"next week" without forcing a date, and a calculator for `mixed` requests
+(the "plan as a tool inside ReAct" idea). Fixes for those should be judged
+on a third, fresh set, not on v2.
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |

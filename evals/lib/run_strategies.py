@@ -244,6 +244,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--n-runs", type=int, default=None)
     ap.add_argument("--stub", action="store_true")
     ap.add_argument("--no-logs", action="store_true")
+    ap.add_argument("--calendar", choices=("on", "off"), default=None,
+                    help="override assistant.calendar (the weekday->date note)")
     args = ap.parse_args(argv)
     if args.summarize:
         recs = [json.loads(line) for d in args.summarize
@@ -286,6 +288,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     rcfg = ReactConfig(max_rounds=int(rc.get("max_rounds", 16)), max_tokens=int(rc.get("max_tokens", 2048)),
                        temperature=temperature)
     ac = cfg.get("assistant") or {}
+    calendar = bool(ac.get("calendar", False)) if args.calendar is None else args.calendar == "on"
+    asst_name = Path(cfg["paths"]["assistant_dataset"]).name if "assistant" in suites else None
     tcfg = ToolPlanConfig(**(ac.get("toolplan") or {}), temperature=temperature)
     model = None if args.stub else harness_bridge.model_from_cfg(cfg["local_model"])
     if model is not None:
@@ -324,10 +328,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                         rec, log = run_assistant(m, item, strategy, tcfg=tcfg,
                                                  max_rounds=int(ac.get("max_rounds", 10)),
                                                  react_max_tokens=int(ac.get("react_max_tokens", 2048)),
-                                                 calendar=bool(ac.get("calendar", False)))
+                                                 calendar=calendar)
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
                            "run_idx": run_idx, "model": "stub" if args.stub else cfg["local_model"]["model_name"],
-                           **rec}
+                           **({"dataset": asst_name} if suite == "assistant" else {}), **rec}
                     fh.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
                     fh.flush()
                     records.append(rec)

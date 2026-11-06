@@ -50,3 +50,26 @@ def test_assistant_stub_solves_every_task(strategy):
         rec, _ = R.run_assistant(R.assistant_stub(task), task, strategy, tcfg=ToolPlanConfig(),
                                  max_rounds=10, react_max_tokens=512)
         assert rec["answer_correct"], (task["id"], rec["failed_checks"])
+
+
+# --- the held-out set (v2): written blind to the v1 failures ---------------------
+
+HELDOUT = json.loads(Path("datasets/assistant/v2-heldout.json").read_text())
+
+
+def test_heldout_shape():
+    assert len(HELDOUT) == 30 and len({t["id"] for t in HELDOUT}) == 30
+    assert not {t["request"] for t in HELDOUT} & {t["request"] for t in TASKS}
+
+
+@pytest.mark.parametrize("task", HELDOUT, ids=[t["id"] for t in HELDOUT])
+def test_heldout_golden_passes_grounded_and_doing_nothing_fails(task):
+    from harness.grounding import Grounding
+    w = W.new_world(task.get("world_patch"))
+    reg = W.registry(w)
+    g = Grounding.from_texts([task["request"]])
+    for name, args in task["golden"]["calls"]:
+        assert reg.call(name, args, grounding=g).ok, (name, args)
+    ok, failed = W.check(task, w, task["golden"]["answer"])
+    assert ok, failed
+    assert not W.check(task, W.new_world(task.get("world_patch")), "")[0]
