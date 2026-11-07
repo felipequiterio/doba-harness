@@ -15,7 +15,7 @@ ROOT       := ..
 PY         := cd $(ROOT) && uv run python
 CONFIG     := $(abspath config.yaml)
 
-.PHONY: help smoke assistant respond heldout v3 big v4 v5 v6 astro run list-runs
+.PHONY: help smoke assistant respond heldout v3 big v4 v5 v6 v7 astro run list-runs
 
 help:
 	@awk 'BEGIN {FS = ":.*?##"} /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -62,6 +62,8 @@ V5  := $(PY) -m lib.run_strategies --config $(abspath config_v5.yaml) --suites a
 V5B := $(PY) -m lib.run_strategies --config $(abspath config_v5_big.yaml) --suites assistant --strategies react
 V6  := $(PY) -m lib.run_strategies --config $(abspath config_v6.yaml) --suites assistant --strategies react
 V6B := $(PY) -m lib.run_strategies --config $(abspath config_v6_big.yaml) --suites assistant --strategies react
+V7  := $(PY) -m lib.run_strategies --config $(abspath config_v7.yaml) --suites assistant --strategies react
+V7B := $(PY) -m lib.run_strategies --config $(abspath config_v7_big.yaml) --suites assistant --strategies react
 
 v5: ## Fifth set (v5): guidance (recovery hints, answer review), 4B and Gemini (270 local + 270 API runs).
 	$(V5) --harness weak
@@ -77,6 +79,13 @@ v6: ## Sixth set (v6): the ambiguity gate, 4B and Gemini, seeded (270 local + 27
 	$(V6B) --harness weak
 	$(V6B) --harness strong
 	$(V6B) --harness strong --ambiguity on
+v7: ## Seventh set (v7): ambiguity gate v2, 4B and Gemini, seeded (270 local + 270 API runs).
+	$(V7) --harness weak
+	$(V7) --harness strong
+	$(V7) --harness strong --ambiguity on
+	$(V7B) --harness weak
+	$(V7B) --harness strong
+	$(V7B) --harness strong --ambiguity on
 
 astro: ## Astro suite: 38 problems × 4 strategies × N=3.
 	$(PY) -m lib.run_strategies --config $(CONFIG) --suites astro

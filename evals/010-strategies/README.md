@@ -734,6 +734,65 @@ match pinned by another tool result (an event's attendee, a note's
 author), read plurals and date ranges, and cover notes and tasks; it needs
 a seventh blind set to judge.
 
+### Ambiguity gate v2, judged on a seventh set (v7)
+
+v2 of the gate (commit 2e2d7df), designed on v6's misses: it takes the
+items of the latest candidate list the request is about (sharing a word,
+number or date phrase, with relative dates such as "amanhã" or "semana que
+vem"), lets the write through when the request names something only the
+target has, points at it by position ("a última", "a próxima"), is plural
+("todas", "tudo", "as aulas"), or when another tool result the request is
+about pins it (the lunch event's attendee); listings (list_events,
+list_tasks, search_notes) count as candidate lists. Replayed over every
+logged run of v3–v6 it refuses no golden solution and no correct v3–v5 run.
+
+v7: 30 requests written blind to every result and to the gate; 12 with
+several matches (7 where the request says which, by surname, "a próxima",
+a time, surnames found only in a note, a plural, a word of the title,
+"amanhã"; 5 where it does not). Before the runs, v2 already refused the
+golden solution of one: v7-12, "manda um email pros dois Diegos" ("pros
+dois" is not read as plural). Seeded, no date tool, no guide (`make v7`):
+
+| | weak | strong | strong + gate v2 |
+|---|---|---|---|
+| **qwen3.5:4b** | 66% [50–81] | 68% [51–83] | 69% [53–83] |
+| **Gemini 2.5 Flash** | 58% [41–74] | 63% [46–80] | 66% [49–81] |
+
+| several matches | 4B strong | 4B + gate | Gemini strong | Gemini + gate |
+|---|---|---|---|---|
+| request does not say which (ask), 5 tasks | 3/15 | **9/15** | 1/15 | **6/15** |
+| request says which, 7 tasks | 18/21 | **13/21** | 11/21 | 8/21 |
+
+- **The asks are reproduced on a blind set:** 4B 3/15 → 9/15, Gemini
+  1/15 → 6/15 (v7-21 "rachei com a Ana", v7-28 "o personal desmarcou":
+  0 → 3/3 for both models).
+- **What it now costs is one task, not a category:** v7-12 ("pros dois
+  Diegos", 3/3 → 0/3 for both models) accounts for 3 of the 4B's 5 lost
+  clear runs and all of Gemini's 3; context (v7-11, surnames in a note) and
+  "a próxima" (v7-04) pass. The other two 4B losses (v7-04, v7-07) had no
+  refusal: sampling differs a little across processes even with a seed.
+- Net: +1 pp for the 4B, +2 pp for Gemini (n.s.). v1 on v6 was −2 / −6.
+  Two ask tasks stay at 0 in every condition: v7-05 and v7-08 (the
+  ambiguous item never reaches a write: the model asks nothing and
+  creates nothing, or does the lookup wrong).
+- **On this set the 4B beats Gemini in every column** (strong 68% vs 63%,
+  n.s.). Gemini again asks for what a lookup would tell it (v7-03, v7-15,
+  v7-11: 0/9 each).
+
+**Pooled v3 + v4 + v5 + v6 + v7 (150 blind requests, strong without the
+gate):**
+
+| | weak harness | strong harness |
+|---|---|---|
+| **qwen3.5:4b** | 63% [56–70] | 72% [65–78] |
+| **Gemini 2.5 Flash** | 71% [64–78] | 75% [68–82] |
+
+4B: harness +8 pp [+3, +13] (27/13, p=0.04); Gemini +4 pp (n.s.).
+**4B strong − Gemini weak +0 pp [−8, +9]; 4B strong − Gemini strong −3 pp
+[−11, +5].** On 150 scoped assistant requests no one tuned against, the 4B
+with this harness matches Gemini 2.5 Flash with a bare loop, and is within
+3 pp of it with the same harness.
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |
