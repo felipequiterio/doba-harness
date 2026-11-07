@@ -79,7 +79,10 @@ randomness and diverges where the harness changes the prompt or a tool
 result, so a paired difference is less sampling noise. Ollama puts it in
 `options.seed`; OpenRouter gets `seed`, which providers honour on a
 best-effort basis. Every result in this README so far (through v5) was
-unseeded.
+unseeded. Checked on qwen3.5:4b (Ollama 0.40.14, one GPU): the same seed
+gave byte-identical replies and whole run logs (asst-v5-12 and asst-v5-04,
+strong + dates + guide, twice each), and seed 1001 a different run
+(asst-v5-12: wrong with 1001, right with 1000), so a seed fixes a run.
 
 ## Results (qwen3.5:4b, think off, N=3, 2026-11-06)
 
