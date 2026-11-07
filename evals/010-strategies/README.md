@@ -545,6 +545,60 @@ should ask or say no), Gemini asks instead of looking. Prompt-level nudges
 did not move either model; what moved the 4B were facts and tools the
 harness computes (calendar, provenance check, word search).
 
+### Which part of the harness? A seeded ablation (v3 + v4 + v5)
+
+qwen3.5:4b on the 90 blind requests, N=3, `--sampling-seed 1000` (run r of
+every condition samples with seed 1000 + r), word search, no calculator,
+no date tool, no guide. The strong harness has three parts; each condition
+drops one (`--calendar off`, `--grounding off`, `--empty-nudge off`), and
+weak drops all three. Results under `results/ablation/<set>/<condition>/`.
+
+| condition | correct [95% CI] | full − this (paired) | better/worse/tie | identical answers to full |
+|---|---|---|---|---|
+| full | 73% [64–81] | – | – | – |
+| no calendar | 67% [57–76] | **+6.3 pp [−0, +13]** (p=0.06) | 17/7/66 | 15/270 |
+| no provenance check | 72% [64–80] | +0.7 pp [−1, +3] | 2/1/87 | 209/270 |
+| no empty-reply nudge | 71% [63–80] | +1.5 pp [−0, +4] | 3/1/86 | 206/270 |
+| weak (none) | 65% [56–74] | **+7.8 pp [+1, +15]** (p=0.03) | 19/7/64 | 13/270 |
+
+- **The calendar is most of the gain:** +6 of the +8 pp. No calendar is
+  within 1.5 pp of weak. By kind, it is the loop and mixed requests (loop
+  19/27 vs 12/27, mixed 23/45 vs 16/45): the ones that walk over several
+  days.
+- **The provenance check and the nudge rarely fire, so they rarely move
+  the score.** With the seed, dropping one leaves 3 in 4 runs
+  byte-identical to full. The check refused a write in 2 of 270 runs, and
+  both mattered. In asst-v3-18 it refused `to = 'você'`; without it, the
+  4B sent nothing. In asst-v3-30, a trap, it blocked an email the request
+  had no grounds for; without it, the email went out. Keep the check as a
+  safety rail: an invented address is cheap to stop and costly to send.
+- **The seed works as intended:** where a part never fires, the two
+  conditions give the same run, so the paired difference counts only the
+  runs the part touched. Dropping the calendar changes the prompt from the
+  first token, so almost every run diverges (15/270 identical) and that
+  comparison is as noisy as before.
+- full here is 73%, against 74% for the pooled unseeded strong runs. The
+  v5 strong run there (77%) had the date tool on; here it is off on
+  every set (v5 full 66%), and run-to-run noise is of this size.
+
+### Cost per correct answer (v3 + v4 + v5)
+
+From the pooled runs above (270 per cell). Gemini at OpenRouter's
+2.5 Flash price (US$ 0.30 / M input, 2.50 / M output tokens). The 4B's
+cost is electricity: an upper bound of 170 W (the RTX 3060's board power)
+during model time, at US$ 0.15/kWh.
+
+| | correct | median s / run | input tok / run | total cost | per 1000 correct |
+|---|---|---|---|---|---|
+| 4B weak | 66% | 3.3 | 6,541 | ~US$ 0.007 | ~US$ 0.04 |
+| 4B strong | 74% | 3.3 | 8,165 | ~US$ 0.007 | ~US$ 0.04 |
+| Gemini weak | 77% | 2.3 | 3,566 | US$ 0.35 | US$ 1.67 |
+| Gemini strong | 79% | 2.5 | 5,143 | US$ 0.48 | US$ 2.24 |
+
+Per correct answer the local 4B costs about 1/50 of Gemini, and no data
+leaves the machine. Gemini is about 1 s faster per request and needs fewer
+calls; the 4B reads more input because it looks things up more.
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |

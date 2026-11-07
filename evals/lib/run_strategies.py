@@ -155,15 +155,22 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
                   max_rounds: int, react_max_tokens: int,
                   calendar: bool = False, calculator: bool = False,
                   weak: bool = False, search: str = "literal",
-                  dates: bool = False, guide: bool = False) -> tuple[dict[str, Any], str]:
+                  dates: bool = False, guide: bool = False,
+                  grounding: Optional[bool] = None,
+                  empty_nudge: Optional[bool] = None) -> tuple[dict[str, Any], str]:
     """`weak`: the bare-loop baseline -- ReAct with no calendar, no calculator,
     no provenance check and no empty-reply nudge (the "weak harness").
+    `grounding` (the provenance check) and `empty_nudge` default to on for the
+    strong harness; turning one off ablates that part alone.
     `guide`: errors and results that say what to do next (world.registry guide) and
     answer review (harness.review: looked something up, did what it said)."""
     if weak:
         if strategy != "react":
             raise ValueError("the weak harness is ReAct only")
         calendar = calculator = dates = guide = False
+        grounding = empty_nudge = False
+    grounding = True if grounding is None else grounding
+    empty_nudge = True if empty_nudge is None else empty_nudge
     w = world.new_world(task.get("world_patch"))
     reg = world.registry(w, calculator=calculator, search=search, dates=dates, guide=guide)
     review = [looked_up(reg.lookup_tools), did_what_it_said(reg.write_tools)] if guide else []
@@ -177,8 +184,8 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
     if dates:
         notes.append(world.DATES_NOTE)
     res = solve_tools(model, task["request"], reg, strategy, plan=tcfg, max_rounds=max_rounds,
-                      react_max_tokens=react_max_tokens, react_grounding=not weak,
-                      react_empty_nudges=0 if weak else 1, react_review=review, notes=notes, trace=tr)
+                      react_max_tokens=react_max_tokens, react_grounding=grounding,
+                      react_empty_nudges=1 if empty_nudge else 0, react_review=review, notes=notes, trace=tr)
     ok, failed = world.check(task, w, res.answer)
     n_calls = sum(1 for e in tr.events if e["kind"] == "tool")
     if res.plan is not None:
@@ -187,7 +194,7 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
         n_calls += len(res.think_plan.executed)
     rec = {"kind": task["kind"], "observe": task["observe"], "calendar": calendar, "calculator": calculator,
            "harness": "weak" if weak else "strong", "weak_harness": weak, "search": search,
-           "date_tool": dates, "guide": guide,
+           "date_tool": dates, "guide": guide, "grounding": grounding, "empty_nudge": empty_nudge,
            "review_nudges": [e["check"] for e in tr.events if e["kind"] == "review_nudge"],
            "status": res.status, "stages": res.stages,
            "fallback_used": res.fallback_used, "plan_status": res.plan.status if res.plan else None,
@@ -288,11 +295,16 @@ def main(argv: Optional[list[str]] = None) -> int:
                     help="override assistant.dates (a `date_calc` tool in the assistant world)")
     ap.add_argument("--guide", choices=("on", "off"), default=None,
                     help="override assistant.guide (recovery hints in errors, answer review)")
+    ap.add_argument("--grounding", choices=("on", "off"), default=None,
+                    help="override assistant.grounding (the provenance check on written values)")
+    ap.add_argument("--empty-nudge", choices=("on", "off"), default=None,
+                    help="override assistant.empty_nudge (one nudge after an empty reply)")
     ap.add_argument("--search", choices=world.SEARCH_MODES, default=None,
                     help="override assistant.search (how search_notes / search_events match)")
     ap.add_argument("--sampling-seed", default=None, metavar="N|off",
                     help="override sampling_seed: run r of every task is sampled with seed N + r, so "
                          "conditions are paired on the model's randomness; off = unseeded")
+    ap.add_argument("--runs-root", default=None, help="override paths.runs_root (where the run dir goes)")
     ap.add_argument("--split-by", default=None, metavar="FIELD[,FIELD]",
                     help="with --summarize: a record whose FIELD is true gets `+FIELD` on its condition")
     args = ap.parse_args(argv)
@@ -348,8 +360,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     search = args.search or ac.get("search") or "literal"
     dates = bool(ac.get("dates", False)) if args.dates is None else args.dates == "on"
     guide = bool(ac.get("guide", False)) if args.guide is None else args.guide == "on"
+    grounding = bool(ac.get("grounding", True)) if args.grounding is None else args.grounding == "on"
+    empty_nudge = bool(ac.get("empty_nudge", True)) if args.empty_nudge is None else args.empty_nudge == "on"
     if weak:
-        calendar = calculator = dates = guide = False
+        calendar = calculator = dates = guide = grounding = empty_nudge = False
         if any(s != "react" for s in strategies if "assistant" in suites):
             raise SystemExit("--harness weak runs the react strategy only")
     mcfg = cfg.get("model") or cfg["local_model"]
@@ -360,6 +374,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         w = model.warmup()
         print(f"warmup: {w}")
 
+    if args.runs_root:
+        cfg.setdefault("paths", {})["runs_root"] = args.runs_root
     run_dir = runlib._make_run_dir(cfg, runlib._make_run_id())
     out_path = run_dir / "runs.jsonl"
     logs_dir = None if args.no_logs else run_dir / "logs"
@@ -369,6 +385,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
           f"= {total} runs · {'stub' if args.stub else mcfg['model_name']} "
           f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'} search={search} dates={dates} guide={guide} "
+          f"grounding={grounding} empty_nudge={empty_nudge} "
           f"sampling_seed={sampling_seed}")
     print(f"run dir: {run_dir}\n" + "-" * 78)
 
@@ -398,7 +415,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                                                  max_rounds=int(ac.get("max_rounds", 10)),
                                                  react_max_tokens=int(ac.get("react_max_tokens", 2048)),
                                                  calendar=calendar, calculator=calculator, weak=weak,
-                                                 search=search, dates=dates, guide=guide)
+                                                 search=search, dates=dates, guide=guide,
+                                                 grounding=grounding, empty_nudge=empty_nudge)
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
                            "run_idx": run_idx, "sampling_seed": seed,
                            "model": "stub" if args.stub else mcfg["model_name"],

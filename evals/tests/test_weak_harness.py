@@ -107,3 +107,14 @@ def test_guide_errors_say_how_to_recover_and_weak_drops_guide():
     rec, _ = R.run_assistant(m, task, "react", tcfg=ToolPlanConfig(), max_rounds=2, react_max_tokens=64,
                              guide=True, weak=True)
     assert rec["guide"] is False and rec["review_nudges"] == []
+
+
+def test_grounding_and_empty_nudge_can_be_ablated_one_at_a_time():
+    rec, _ = R.run_assistant(invented_email(), TASK, "react", tcfg=ToolPlanConfig(), max_rounds=6,
+                             react_max_tokens=256, calendar=True, grounding=False)
+    assert rec["writes"] == ["send_email"] and rec["grounding"] is False and rec["empty_nudge"] is True
+    assert rec["harness"] == "strong"
+    m = ScriptedModel(["", "Feito."])
+    rec, _ = R.run_assistant(m, TASK, "react", tcfg=ToolPlanConfig(), max_rounds=6, react_max_tokens=256,
+                             empty_nudge=False)
+    assert len(m.calls) == 1 and rec["empty_nudge"] is False and rec["grounding"] is True
