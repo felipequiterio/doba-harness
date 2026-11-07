@@ -42,7 +42,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional
 
-from harness import Reply, ScriptedModel, ToolCall, Trace, calendar_note, did_what_it_said, looked_up
+from harness import AmbiguityGate, Reply, ScriptedModel, ToolCall, Trace, calendar_note, did_what_it_said, looked_up
 from harness.program import ProgramConfig
 from harness.react import ReactConfig
 from harness.strategies import STRATEGIES as NUMERIC_STRATEGIES, solve_numeric
@@ -190,7 +190,8 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
     res = solve_tools(model, task["request"], reg, strategy, plan=tcfg, max_rounds=max_rounds,
                       react_max_tokens=react_max_tokens, react_grounding=grounding,
                       react_empty_nudges=1 if empty_nudge else 0, react_review=review,
-                      react_text_calls=text_calls, react_ambiguity=ambiguity, notes=notes, trace=tr)
+                      react_text_calls=text_calls, react_ambiguity=(AmbiguityGate(task["request"], today=date.fromisoformat(world.NOW["date"]))
+                                       if ambiguity else False), notes=notes, trace=tr)
     ok, failed = world.check(task, w, res.answer)
     n_calls = sum(1 for e in tr.events if e["kind"] == "tool")
     if res.plan is not None:

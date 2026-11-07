@@ -231,7 +231,8 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
         q = norm(name)
         return [c for c in w["contacts"] if q in norm(c["name"])]
 
-    @tool("list_events", "Events on one date (YYYY-MM-DD), by start time.", {"date": S}, ["date"])
+    @tool("list_events", "Events on one date (YYYY-MM-DD), by start time.", {"date": S}, ["date"],
+          candidates=True)
     def list_events(date):
         _date(date)
         return sorted((e for e in w["events"] if e["date"] == date), key=lambda e: e["start"])
@@ -298,7 +299,8 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
 
     @tool("search_notes", "Notes matching the words of the query in their title or body, best matches "
           "first: [{id, title}]." if words else
-          "Notes whose title or body contains the text: [{id, title}].", {"query": S}, ["query"])
+          "Notes whose title or body contains the text: [{id, title}].", {"query": S}, ["query"],
+          candidates=True)
     def search_notes(query):
         if words and _words(query):
             scored = [(word_score(query, n["title"], n["body"]), i, n) for i, n in enumerate(w["notes"])]
@@ -359,7 +361,7 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
         raise ValueError(f"no forecast for {city} on {date}")
 
     @tool("list_tasks", "To-do tasks. Pending only unless include_done is true.",
-          {"include_done": {"type": "boolean"}}, [])
+          {"include_done": {"type": "boolean"}}, [], candidates=True)
     def list_tasks(include_done=False):
         return [t for t in w["tasks"] if include_done or not t["done"]]
 
