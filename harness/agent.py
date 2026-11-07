@@ -4,7 +4,11 @@
 needs a loop that calls tools as it goes (read a file, then decide). This is
 that loop, with the eval lessons built in:
 
-- tool calls are structured (`Reply.tool_calls`), never parsed out of text;
+- tool calls are structured (`Reply.tool_calls`). With `text_calls`, a reply
+  with no structured call whose text holds one (`{"name": T, "parameters":
+  ...}` naming a registered tool, harness.textcalls) is run as that call:
+  small models whose server template misses the call would otherwise end
+  the loop with the JSON as their answer;
 - the round cap counts model round-trips, not individual calls, and every
   call made on the capping round still gets its result;
 - reasoning (`Reply.thinking`) is never fed back as history;
@@ -23,12 +27,13 @@ that loop, with the eval lessons built in:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Optional, Sequence
 
 from .grounding import Grounding
 from .model import Model
 from .review import Check, ReviewState, first_nudge
+from .textcalls import parse_text_calls
 from .tools import ToolRegistry, ToolResult
 from .trace import Trace
 
@@ -56,14 +61,15 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
               max_rounds: int = 8, max_tokens: int = 2048, think: Optional[bool] = False,
               temperature: float = 0.2, stop_tools: Iterable[str] = (),
               empty_nudges: int = 1, grounding: bool = True,
-              review: Sequence[Check] = (),
+              review: Sequence[Check] = (), text_calls: bool = False,
               trace: Optional[Trace] = None) -> AgentResult:
     """`empty_nudges`: how many times an empty reply (no text, no tool call)
     is answered with a nudge to continue instead of ending the loop.
     `grounding`: check tools' `grounded` args against the messages and the
     tool results so far (harness.grounding).
     `review`: checks on a final answer (harness.review); one that fires sends
-    its nudge back and the loop goes on (each at most once)."""
+    its nudge back and the loop goes on (each at most once).
+    `text_calls`: run a tool call written in the reply's text (harness.textcalls)."""
     trace = trace or Trace()
     stop = set(stop_tools)
     nudges = 0
@@ -81,6 +87,11 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
             trace.event("model_error", error=repr(e))
             return AgentResult("", "model_error", msgs, results, trace, error=repr(e))
         trace.add_call("agent", reply, messages=msgs, think=think, num_ctx=num_ctx)
+        if text_calls and not reply.tool_calls and reply.content:
+            calls, rest = parse_text_calls(reply.content, registry.names)
+            if calls:
+                trace.event("text_tool_calls", names=[c.name for c in calls])
+                reply = replace(reply, tool_calls=calls, content=rest)
         turn: dict[str, Any] = {"role": "assistant", "content": reply.content}
         if reply.tool_calls:
             turn["tool_calls"] = [{"function": {"name": c.name, "arguments": c.arguments}}

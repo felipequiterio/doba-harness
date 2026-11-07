@@ -13,6 +13,7 @@
 - `strategies` — numeric: plan | react | plan→react | plan→think.
 - `toolplan`   — plan-and-execute over tools (references, validation, repair without repeats).
 - `toolstrategies` — tool requests: plan | react | plan→react | plan→think.
+- `textcalls`  — tool calls a model wrote as text, recovered as structured calls.
 - `dates`      — a resolved calendar for the prompt (no weekday arithmetic).
 - `trace`      — per-call tokens/latency/context and harness events.
 """
@@ -26,6 +27,7 @@ from .model import OllamaModel, OpenAIModel, Reply, ScriptedModel, ToolCall
 from .program import ProgramConfig, ProgramResult, program_schema, solve_program
 from .react import ReactConfig, ReactResult, solve_react
 from .review import Check, ReviewState, did_what_it_said, looked_up
+from .textcalls import parse_text_calls
 from .strategies import StrategyResult, solve_numeric
 from .toolplan import ToolPlanConfig, ToolPlanResult, solve_toolplan
 from .toolstrategies import ToolStrategyResult, solve_tools
@@ -38,5 +40,5 @@ __all__ = [
     "calculator_tool", "program_schema", "run_agent", "select_cards", "solve_program",
     "ReactConfig", "ReactResult", "solve_react", "StrategyResult", "solve_numeric",
     "ToolPlanConfig", "ToolPlanResult", "solve_toolplan", "ToolStrategyResult", "solve_tools",
-    "Check", "ReviewState", "did_what_it_said", "looked_up",
+    "Check", "ReviewState", "did_what_it_said", "looked_up", "parse_text_calls",
 ]

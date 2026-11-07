@@ -629,11 +629,45 @@ date tool (`--model llama3.1:8b`, `results/llama8b/`).
 - The look-it-up nudge fired in 132 of 270 guide runs; 29 of those ended
   correct. The model mostly answers again with another plan in text.
 
+#### Tool calls written as text (`--text-calls on`, harness.textcalls)
+
+A reply with no structured call whose text holds one (`{"name": T,
+"parameters": {...}}`, `{"function": ...}`, phi4-mini's `[{"type": T,
+...}]`) is run as that call. A call to an invented tool, in the exact call
+shape, is run too, so the registry answers "unknown tool; available: ...".
+A record quoted in an answer, or a tool spec echoed back, stays text.
+Off in the weak harness. Same 90 requests, seeded; phi4-mini added
+(weak and strong too):
+
+| | weak | strong | strong + text calls | text − strong | text − weak |
+|---|---|---|---|---|---|
+| llama3.1:8b | 22% | 20% | 26% | **+6 pp [+2, +10]** (12/2) | +4 pp [−2, +10] |
+| phi4-mini | 13% | 4% | 10% | **+5 pp [+2, +10]** (7/0) | −3 pp [−10, +3] |
+
+- **The parser does its job.** It ran 95 text calls in 73 llama runs and
+  173 in 116 phi4-mini runs. No final answer in either model still holds
+  a call; strong without it left 81 and 116.
+- **It recovers what the calendar note cost, and not much more.** The
+  long note pushes both models into writing calls as text: phi4-mini
+  strong is −9 pp under weak (1/12, p=0.003), all of it on refusals
+  (impossible 14/27 → 0/27), because it writes a call where it used to
+  say no. Text calls win back about that; neither model ends clearly above
+  its weak harness.
+- **phi4-mini never makes a native tool call** (0.0 calls per run, weak
+  and strong). With text calls it makes 0.9 per run and gets 6/27 write
+  requests, from 0. llama3.1:8b goes from 2.5 to 4.0 calls per run. Both
+  still score 0/27 on chain and loop requests: once their calls run, they
+  do not plan the next step.
+
 For the thesis, the harness multiplies a model's ability to drive tools;
-it does not supply that ability. "Small model + strong harness" needs a
-small model that can already call tools reliably. Of the five tried, only
-qwen3.5:4b does. A harness piece that would reach the others is parsing a
-tool call written as text and running it; it is not built yet.
+it does not supply that ability. It can fix the format (a call written as
+text), and that is worth +5–6 pp here. It cannot supply the planning and
+reading that qwen3.5:4b does on its own (73% vs 26% on the same strong
+harness). "Small model + strong harness" needs a small model that can
+already drive tools. Of the five tried, only qwen3.5:4b can. Text calls
+are a no-op for qwen3.5:4b (no answer in its ablation runs holds one), so
+they can stay on in the strong harness; the configs leave them off so the
+earlier conditions stay the same.
 
 ### astro (38 problems)
 

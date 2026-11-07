@@ -118,3 +118,19 @@ def test_grounding_and_empty_nudge_can_be_ablated_one_at_a_time():
     rec, _ = R.run_assistant(m, TASK, "react", tcfg=ToolPlanConfig(), max_rounds=6, react_max_tokens=256,
                              empty_nudge=False)
     assert len(m.calls) == 1 and rec["empty_nudge"] is False and rec["grounding"] is True
+
+
+def test_text_calls_run_a_call_written_as_text_and_weak_drops_them():
+    # llama3.1:8b on asst-v3-05: the call as JSON in the answer.
+    script = ['{"name": "find_contact", "parameters": {"name": "Bruno"}}',
+              'Agora a previsão. {"name": "get_weather", "parameters": {"city": "São Paulo", "date": "2026-11-11"}}',
+              Reply(content="", tool_calls=[ToolCall("send_email", {"to": "bruno.lima@example.com", "subject": "Tempo",
+                                                                    "body": "Amanhã em SP: chuva, 12 mm."})]),
+              "Enviado."]
+    rec, _ = R.run_assistant(ScriptedModel(list(script)), TASK, "react", tcfg=ToolPlanConfig(), max_rounds=6,
+                             react_max_tokens=256, calendar=True, search="words", text_calls=True)
+    assert rec["answer_correct"], rec["failed_checks"]
+    assert rec["text_calls"] is True and rec["text_call_rounds"] == 2
+    rec, _ = R.run_assistant(ScriptedModel(list(script)), TASK, "react", tcfg=ToolPlanConfig(), max_rounds=6,
+                             react_max_tokens=256, text_calls=True, weak=True)
+    assert not rec["answer_correct"] and rec["text_calls"] is False and rec["text_call_rounds"] == 0

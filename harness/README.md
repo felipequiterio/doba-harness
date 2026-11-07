@@ -23,6 +23,7 @@ It gets ported to TypeScript once it is stable.
 | `grounding.py` | Provenance: a tool's `grounded` args (e.g. `send_email.to`) must hold values the model was given (the request or an earlier tool result). An invented address is refused before the call, with an error the model can act on. On in `run_agent` and `solve_toolplan`. |
 | `dates.py` | `calendar_note(today)`: this week and next week, one labelled line each, every date with its weekday (PT + EN), plus the rule that a date the user states wins. The model copies dates instead of computing them. `date_calc` / `date_tool()`: one expression over dates, clock times and durations (`2026-11-18 + 2w`, `2026-12-04 - 2026-11-10`, `18:40 + 1h35`, `(10:30 - 09:00) + (16:15 - 14:00)`, `09:00 + 3 * 30min`, plain `180 * 2 / 12`) as a tool; errors say how to fix the expression. |
 | `review.py` | Answer review: `looked_up(lookup_tools)` (answered without looking anything up) and `did_what_it_said(write_tools)` ("vou enviar…" with no write). The first check that fires is sent back as a nudge; each fires at most once. |
+| `textcalls.py` | `parse_text_calls(text, tool_names)`: tool calls a model wrote as text (`{"name": T, "parameters": ...}`, OpenAI or flat `{"type": T, ...}` shapes), recovered as `ToolCall`s; `run_agent(text_calls=True)` runs them. Calls to invented tools in the exact call shape are kept so the registry can say "unknown tool". |
 | `trace.py` | Per call: tokens, latency, why it stopped, and context used vs `num_ctx`. Per run: events (rejected plans, repairs). |
 
 ```python
