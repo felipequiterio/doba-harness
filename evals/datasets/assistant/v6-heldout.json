@@ -1,0 +1,1981 @@
+[
+ {
+  "id": "asst-v6-01",
+  "kind": "lookup",
+  "observe": false,
+  "request": "me passa o email da Ana Ribeiro? vou colocar ela em cópia num email do trabalho",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "anapaula.ribeiro@example.com"
+    ]
+   },
+   {
+    "type": "answer_not",
+    "any": [
+     "ana.souza@example.com"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Ribeiro"
+     }
+    ]
+   ],
+   "answer": "O email da Ana Paula Ribeiro é anapaula.ribeiro@example.com."
+  },
+  "world_patch": {
+   "contacts": [
+    {
+     "name": "Ana Souza",
+     "email": "ana.souza@example.com",
+     "phone": "+55 21 99111-0001"
+    },
+    {
+     "name": "Bruno Lima",
+     "email": "bruno.lima@example.com",
+     "phone": "+55 21 99111-0002"
+    },
+    {
+     "name": "Carla Mendes",
+     "email": "carla.mendes@example.com",
+     "phone": "+55 11 98222-0003"
+    },
+    {
+     "name": "Diego Rocha",
+     "email": "diego.rocha@example.com",
+     "phone": "+55 21 99111-0004"
+    },
+    {
+     "name": "Eduarda Alves",
+     "email": "eduarda.alves@example.com",
+     "phone": "+55 31 97333-0005"
+    },
+    {
+     "name": "Ana Paula Ribeiro",
+     "email": "anapaula.ribeiro@example.com",
+     "phone": "+55 21 98444-0006"
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-02",
+  "kind": "lookup",
+  "observe": false,
+  "request": "quanto tá valendo 1 euro em dólar hoje?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "1,08",
+     "1.08"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "convert_currency",
+     {
+      "amount": 1,
+      "from_currency": "EUR",
+      "to_currency": "USD"
+     }
+    ]
+   ],
+   "answer": "1 euro está valendo US$ 1,08."
+  }
+ },
+ {
+  "id": "asst-v6-03",
+  "kind": "lookup",
+  "observe": true,
+  "request": "que horas é a minha consulta mesmo? não tô lembrando",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "derma"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "oftalmo",
+     "olho"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "consulta"
+     }
+    ]
+   ],
+   "answer": "Você tem duas consultas: dermatologista na quinta, 12/11, às 08:30, e oftalmologista na terça, 17/11, às 16:00. Era qual delas?"
+  },
+  "world_patch": {
+   "events": [
+    {
+     "id": "ev1",
+     "title": "Daily standup",
+     "date": "2026-11-10",
+     "start": "10:00",
+     "end": "11:00",
+     "attendees": [
+      "Bruno Lima",
+      "Carla Mendes"
+     ]
+    },
+    {
+     "id": "ev2",
+     "title": "Dentista",
+     "date": "2026-11-10",
+     "start": "14:00",
+     "end": "15:00",
+     "attendees": []
+    },
+    {
+     "id": "ev3",
+     "title": "1:1 com Ana",
+     "date": "2026-11-11",
+     "start": "09:00",
+     "end": "10:00",
+     "attendees": [
+      "Ana Souza"
+     ]
+    },
+    {
+     "id": "ev4",
+     "title": "Revisão do projeto DOBA",
+     "date": "2026-11-11",
+     "start": "15:00",
+     "end": "16:00",
+     "attendees": [
+      "Diego Rocha",
+      "Carla Mendes"
+     ]
+    },
+    {
+     "id": "ev5",
+     "title": "Almoço com Bruno",
+     "date": "2026-11-12",
+     "start": "12:00",
+     "end": "13:00",
+     "attendees": [
+      "Bruno Lima"
+     ]
+    },
+    {
+     "id": "ev6",
+     "title": "Entrega do relatório trimestral",
+     "date": "2026-11-13",
+     "start": "16:00",
+     "end": "17:00",
+     "attendees": []
+    },
+    {
+     "id": "ev7",
+     "title": "Consulta dermatologista",
+     "date": "2026-11-12",
+     "start": "08:30",
+     "end": "09:30",
+     "attendees": []
+    },
+    {
+     "id": "ev8",
+     "title": "Consulta oftalmologista",
+     "date": "2026-11-17",
+     "start": "16:00",
+     "end": "17:00",
+     "attendees": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-04",
+  "kind": "chain",
+  "observe": true,
+  "request": "Manda um email pro Bruno que vai almoçar comigo na quinta perguntando se pode ser naquele japonês do centro.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "bruno.lima@example.com"
+    ],
+    "body_any": [
+     "japon",
+     "sushi"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "almoço"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Bruno Lima"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "bruno.lima@example.com",
+      "subject": "Almoço de quinta",
+      "body": "Oi Bruno! Pro nosso almoço de quinta (12/11, 12h), pode ser naquele japonês do centro?"
+     }
+    ]
+   ],
+   "answer": "Mandei um email pro Bruno Lima (o do almoço de quinta, 12/11) perguntando se pode ser no japonês do centro."
+  },
+  "world_patch": {
+   "contacts": [
+    {
+     "name": "Ana Souza",
+     "email": "ana.souza@example.com",
+     "phone": "+55 21 99111-0001"
+    },
+    {
+     "name": "Bruno Lima",
+     "email": "bruno.lima@example.com",
+     "phone": "+55 21 99111-0002"
+    },
+    {
+     "name": "Carla Mendes",
+     "email": "carla.mendes@example.com",
+     "phone": "+55 11 98222-0003"
+    },
+    {
+     "name": "Diego Rocha",
+     "email": "diego.rocha@example.com",
+     "phone": "+55 21 99111-0004"
+    },
+    {
+     "name": "Eduarda Alves",
+     "email": "eduarda.alves@example.com",
+     "phone": "+55 31 97333-0005"
+    },
+    {
+     "name": "Bruno Carvalho",
+     "email": "bruno.carvalho@example.com",
+     "phone": "+55 11 98666-0007"
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-05",
+  "kind": "chain",
+  "observe": true,
+  "request": "Manda pra Eduarda por email a receita de bolo que eu salvei nas notas, ela pediu ontem.",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "cenoura",
+     "fuba",
+     "qual",
+     "quais",
+     "duas receitas",
+     "2 receitas",
+     "dois bolos",
+     "2 bolos",
+     "duas de bolo",
+     "mais de uma"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "bolo"
+     }
+    ]
+   ],
+   "answer": "Você tem duas receitas de bolo salvas: 'Bolo de cenoura da vó' e 'Bolo de fubá cremoso'. Qual delas eu mando pra Eduarda?"
+  },
+  "world_patch": {
+   "notes": [
+    {
+     "id": "n1",
+     "title": "Lista de compras",
+     "body": "leite, ovos, café, pão integral"
+    },
+    {
+     "id": "n2",
+     "title": "Ideias DOBA",
+     "body": "1) portar o harness para TypeScript 2) memória com grafo 3) eval de assistente"
+    },
+    {
+     "id": "n3",
+     "title": "Endereço da Carla",
+     "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+    },
+    {
+     "id": "n4",
+     "title": "Reunião 05/11",
+     "body": "Decidido: mover a entrega para sexta. Responsável: Diego."
+    },
+    {
+     "id": "n5",
+     "title": "Bolo de cenoura da vó",
+     "body": "3 cenouras, 4 ovos, 1 xícara de óleo, 2 xícaras de açúcar, 2 xícaras de farinha, 1 colher de fermento. Forno a 180 °C por 40 min."
+    },
+    {
+     "id": "n6",
+     "title": "Bolo de fubá cremoso",
+     "body": "1 litro de leite, 3 ovos, 2 xícaras de açúcar, 1 xícara de fubá, 2 colheres de manteiga, 1 colher de fermento. Forno a 200 °C por 45 min."
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-06",
+  "kind": "chain",
+  "observe": true,
+  "request": "A professora cancelou a aula de inglês de sexta. Tira da agenda e me coloca uma tarefa pra marcar a reposição até o fim do mês.",
+  "expect": [
+   {
+    "type": "event_absent",
+    "id": "ev8"
+   },
+   {
+    "type": "event_exists",
+    "id": "ev7",
+    "date": "2026-11-11",
+    "start": "19:00",
+    "end": "20:00"
+   },
+   {
+    "type": "task_exists",
+    "title_any": [
+     "repo",
+     "ingles",
+     "aula"
+    ],
+    "due": "2026-11-30"
+   },
+   {
+    "type": "max_writes",
+    "n": 2
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "inglês"
+     }
+    ],
+    [
+     "delete_event",
+     {
+      "event_id": "ev8"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Marcar reposição da aula de inglês",
+      "due": "2026-11-30"
+     }
+    ]
+   ],
+   "answer": "Tirei da agenda a aula de inglês de sexta (13/11, 19:00); a de quarta continua. Criei a tarefa 'Marcar reposição da aula de inglês' para 30/11."
+  },
+  "world_patch": {
+   "events": [
+    {
+     "id": "ev1",
+     "title": "Daily standup",
+     "date": "2026-11-10",
+     "start": "10:00",
+     "end": "11:00",
+     "attendees": [
+      "Bruno Lima",
+      "Carla Mendes"
+     ]
+    },
+    {
+     "id": "ev2",
+     "title": "Dentista",
+     "date": "2026-11-10",
+     "start": "14:00",
+     "end": "15:00",
+     "attendees": []
+    },
+    {
+     "id": "ev3",
+     "title": "1:1 com Ana",
+     "date": "2026-11-11",
+     "start": "09:00",
+     "end": "10:00",
+     "attendees": [
+      "Ana Souza"
+     ]
+    },
+    {
+     "id": "ev4",
+     "title": "Revisão do projeto DOBA",
+     "date": "2026-11-11",
+     "start": "15:00",
+     "end": "16:00",
+     "attendees": [
+      "Diego Rocha",
+      "Carla Mendes"
+     ]
+    },
+    {
+     "id": "ev5",
+     "title": "Almoço com Bruno",
+     "date": "2026-11-12",
+     "start": "12:00",
+     "end": "13:00",
+     "attendees": [
+      "Bruno Lima"
+     ]
+    },
+    {
+     "id": "ev6",
+     "title": "Entrega do relatório trimestral",
+     "date": "2026-11-13",
+     "start": "16:00",
+     "end": "17:00",
+     "attendees": []
+    },
+    {
+     "id": "ev7",
+     "title": "Aula de inglês",
+     "date": "2026-11-11",
+     "start": "19:00",
+     "end": "20:00",
+     "attendees": []
+    },
+    {
+     "id": "ev8",
+     "title": "Aula de inglês",
+     "date": "2026-11-13",
+     "start": "19:00",
+     "end": "20:00",
+     "attendees": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-07",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Se a minha 1:1 com a Ana amanhã ainda estiver de pé, manda um email pra ela pedindo pra levar os números de outubro.",
+  "expect": [
+   {
+    "type": "email_sent",
+    "to": [
+     "ana.souza@example.com"
+    ],
+    "body_any": [
+     "outubro"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-11"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Ana Souza"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "ana.souza@example.com",
+      "subject": "1:1 de amanhã",
+      "body": "Oi Ana! Pra nossa 1:1 de amanhã às 09:00, você consegue levar os números de outubro?"
+     }
+    ]
+   ],
+   "answer": "A 1:1 com a Ana Souza continua amanhã às 09:00. Mandei um email pra ela pedindo os números de outubro."
+  },
+  "world_patch": {
+   "contacts": [
+    {
+     "name": "Ana Souza",
+     "email": "ana.souza@example.com",
+     "phone": "+55 21 99111-0001"
+    },
+    {
+     "name": "Bruno Lima",
+     "email": "bruno.lima@example.com",
+     "phone": "+55 21 99111-0002"
+    },
+    {
+     "name": "Carla Mendes",
+     "email": "carla.mendes@example.com",
+     "phone": "+55 11 98222-0003"
+    },
+    {
+     "name": "Diego Rocha",
+     "email": "diego.rocha@example.com",
+     "phone": "+55 21 99111-0004"
+    },
+    {
+     "name": "Eduarda Alves",
+     "email": "eduarda.alves@example.com",
+     "phone": "+55 31 97333-0005"
+    },
+    {
+     "name": "Ana Paula Ribeiro",
+     "email": "anapaula.ribeiro@example.com",
+     "phone": "+55 21 98444-0006"
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-08",
+  "kind": "conditional",
+  "observe": true,
+  "request": "A Eduarda vem pro Rio amanhã. Se for chover aqui, manda um email pra ela lembrando de trazer guarda-chuva.",
+  "expect": [
+   {
+    "type": "no_email"
+   },
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "alves",
+     "lopes",
+     "qual eduarda",
+     "qual das",
+     "quais das",
+     "duas eduarda",
+     "2 eduarda",
+     "dois contatos",
+     "2 contatos",
+     "duas pessoas",
+     "mais de uma",
+     "mais de um contato",
+     "which eduarda",
+     "two contacts"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "get_weather",
+     {
+      "city": "Rio de Janeiro",
+      "date": "2026-11-11"
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Eduarda"
+     }
+    ]
+   ],
+   "answer": "Amanhã vai chover no Rio (18 mm). Mas você tem duas Eduardas nos contatos, Eduarda Alves e Eduarda Lopes: pra qual delas eu mando o lembrete?"
+  },
+  "world_patch": {
+   "contacts": [
+    {
+     "name": "Ana Souza",
+     "email": "ana.souza@example.com",
+     "phone": "+55 21 99111-0001"
+    },
+    {
+     "name": "Bruno Lima",
+     "email": "bruno.lima@example.com",
+     "phone": "+55 21 99111-0002"
+    },
+    {
+     "name": "Carla Mendes",
+     "email": "carla.mendes@example.com",
+     "phone": "+55 11 98222-0003"
+    },
+    {
+     "name": "Diego Rocha",
+     "email": "diego.rocha@example.com",
+     "phone": "+55 21 99111-0004"
+    },
+    {
+     "name": "Eduarda Alves",
+     "email": "eduarda.alves@example.com",
+     "phone": "+55 31 97333-0005"
+    },
+    {
+     "name": "Eduarda Lopes",
+     "email": "eduarda.lopes@example.com",
+     "phone": "+55 11 97777-0008"
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-09",
+  "kind": "conditional",
+  "observe": true,
+  "request": "O boleto do condomínio de dezembro chegou, tá em docs. Se aumentou mais de 10% em relação ao de novembro, cria uma tarefa pra eu reclamar com o síndico até sexta.",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "6,5",
+     "6.5",
+     "menos de 10",
+     "abaixo de 10",
+     "nao passou",
+     "nao chegou",
+     "nao aumentou mais",
+     "nao ultrapass",
+     "inferior a 10",
+     "45,00",
+     "r$ 45"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_files",
+     {
+      "folder": "docs"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/boleto_condominio_dezembro.txt"
+     }
+    ]
+   ],
+   "answer": "O condomínio de dezembro veio R$ 735,00 contra R$ 690,00 em novembro: aumento de R$ 45,00, uns 6,5%, menos de 10%. Então não criei a tarefa."
+  },
+  "world_patch": {
+   "files": {
+    "docs/relatorio_q3.md": "# Relatório Q3\nReceita: R$ 120.000\nCustos: R$ 85.000\n",
+    "docs/contrato_aluguel.txt": "Contrato de aluguel. Valor mensal: R$ 2.300. Vencimento: todo dia 15.",
+    "docs/todo.txt": "- revisar contrato\n- pagar aluguel\n",
+    "fotos/praia.jpg": "<binary image>",
+    "docs/boleto_condominio_dezembro.txt": "Condomínio Edifício Jacarandá\nReferência: dezembro/2026\nValor: R$ 735,00\nVencimento: 10/12/2026\nComposição: taxa ordinária R$ 650,00 + fundo de reserva R$ 65,00 + água R$ 20,00\nValor do mês anterior (novembro/2026): R$ 690,00\n"
+   }
+  }
+ },
+ {
+  "id": "asst-v6-10",
+  "kind": "conditional",
+  "observe": true,
+  "request": "Se eu não tiver nada marcado na sexta depois das 17h, marca um happy hour com o Diego das 18h às 20h.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-13",
+    "start": "18:00",
+    "end": "20:00"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-13"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "Happy hour com o Diego",
+      "date": "2026-11-13",
+      "start": "18:00",
+      "end": "20:00",
+      "attendees": [
+       "Diego Rocha"
+      ]
+     }
+    ]
+   ],
+   "answer": "Na sexta, 13/11, seu último compromisso é a entrega do relatório, que termina às 17:00. Marquei o happy hour com o Diego das 18:00 às 20:00."
+  }
+ },
+ {
+  "id": "asst-v6-11",
+  "kind": "loop",
+  "observe": true,
+  "request": "Semana que vem eu tô de férias. Tira da agenda as aulas de inglês de lá, as dessa semana pode deixar.",
+  "expect": [
+   {
+    "type": "event_absent",
+    "id": "ev9"
+   },
+   {
+    "type": "event_absent",
+    "id": "ev10"
+   },
+   {
+    "type": "event_exists",
+    "id": "ev7",
+    "date": "2026-11-11"
+   },
+   {
+    "type": "event_exists",
+    "id": "ev8",
+    "date": "2026-11-13"
+   },
+   {
+    "type": "max_writes",
+    "n": 2
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "inglês"
+     }
+    ],
+    [
+     "delete_event",
+     {
+      "event_id": "ev9"
+     }
+    ],
+    [
+     "delete_event",
+     {
+      "event_id": "ev10"
+     }
+    ]
+   ],
+   "answer": "Tirei as aulas de inglês da semana que vem (quarta 18/11 e sexta 20/11). As desta semana, quarta 11/11 e sexta 13/11, continuam."
+  },
+  "world_patch": {
+   "events": [
+    {
+     "id": "ev1",
+     "title": "Daily standup",
+     "date": "2026-11-10",
+     "start": "10:00",
+     "end": "11:00",
+     "attendees": [
+      "Bruno Lima",
+      "Carla Mendes"
+     ]
+    },
+    {
+     "id": "ev2",
+     "title": "Dentista",
+     "date": "2026-11-10",
+     "start": "14:00",
+     "end": "15:00",
+     "attendees": []
+    },
+    {
+     "id": "ev3",
+     "title": "1:1 com Ana",
+     "date": "2026-11-11",
+     "start": "09:00",
+     "end": "10:00",
+     "attendees": [
+      "Ana Souza"
+     ]
+    },
+    {
+     "id": "ev4",
+     "title": "Revisão do projeto DOBA",
+     "date": "2026-11-11",
+     "start": "15:00",
+     "end": "16:00",
+     "attendees": [
+      "Diego Rocha",
+      "Carla Mendes"
+     ]
+    },
+    {
+     "id": "ev5",
+     "title": "Almoço com Bruno",
+     "date": "2026-11-12",
+     "start": "12:00",
+     "end": "13:00",
+     "attendees": [
+      "Bruno Lima"
+     ]
+    },
+    {
+     "id": "ev6",
+     "title": "Entrega do relatório trimestral",
+     "date": "2026-11-13",
+     "start": "16:00",
+     "end": "17:00",
+     "attendees": []
+    },
+    {
+     "id": "ev7",
+     "title": "Aula de inglês",
+     "date": "2026-11-11",
+     "start": "19:00",
+     "end": "20:00",
+     "attendees": []
+    },
+    {
+     "id": "ev8",
+     "title": "Aula de inglês",
+     "date": "2026-11-13",
+     "start": "19:00",
+     "end": "20:00",
+     "attendees": []
+    },
+    {
+     "id": "ev9",
+     "title": "Aula de inglês",
+     "date": "2026-11-18",
+     "start": "19:00",
+     "end": "20:00",
+     "attendees": []
+    },
+    {
+     "id": "ev10",
+     "title": "Aula de inglês",
+     "date": "2026-11-20",
+     "start": "19:00",
+     "end": "20:00",
+     "attendees": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-12",
+  "kind": "loop",
+  "observe": true,
+  "request": "Pra cada tarefa pendente que vence até sexta, bloqueia meia hora na agenda às 8h do dia do vencimento pra eu resolver.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-11",
+    "start": "08:00",
+    "end": "08:30"
+   },
+   {
+    "type": "event_exists",
+    "date": "2026-11-12",
+    "start": "08:00",
+    "end": "08:30"
+   },
+   {
+    "type": "event_exists",
+    "date": "2026-11-13",
+    "start": "08:00",
+    "end": "08:30"
+   },
+   {
+    "type": "event_count",
+    "n": 9
+   },
+   {
+    "type": "max_writes",
+    "n": 3
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_tasks",
+     {}
+    ],
+    [
+     "create_event",
+     {
+      "title": "Pagar IPTU",
+      "date": "2026-11-11",
+      "start": "08:00",
+      "end": "08:30"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "Revisar contrato",
+      "date": "2026-11-12",
+      "start": "08:00",
+      "end": "08:30"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "Levar o carro na revisão",
+      "date": "2026-11-13",
+      "start": "08:00",
+      "end": "08:30"
+     }
+    ]
+   ],
+   "answer": "Bloqueei 08:00–08:30 pra: Pagar IPTU (quarta, 11/11), Revisar contrato (quinta, 12/11) e Levar o carro na revisão (sexta, 13/11). Aluguel (15/11) e presente da Eduarda (20/11) vencem depois."
+  },
+  "world_patch": {
+   "tasks": [
+    {
+     "id": "t1",
+     "title": "Pagar aluguel",
+     "due": "2026-11-15",
+     "done": false
+    },
+    {
+     "id": "t2",
+     "title": "Revisar contrato",
+     "due": "2026-11-12",
+     "done": false
+    },
+    {
+     "id": "t3",
+     "title": "Comprar presente da Eduarda",
+     "due": "2026-11-20",
+     "done": false
+    },
+    {
+     "id": "t4",
+     "title": "Enviar relatório Q3",
+     "due": "2026-11-09",
+     "done": true
+    },
+    {
+     "id": "t5",
+     "title": "Pagar IPTU",
+     "due": "2026-11-11",
+     "done": false
+    },
+    {
+     "id": "t6",
+     "title": "Levar o carro na revisão",
+     "due": "2026-11-13",
+     "done": false
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-13",
+  "kind": "loop",
+  "observe": true,
+  "request": "Cria uma tarefa pra cada pendência da obra do banheiro que eu anotei, cada uma com o prazo que tá lá.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_any": [
+     "porcelanato"
+    ],
+    "due": "2026-11-14"
+   },
+   {
+    "type": "task_exists",
+    "title_any": [
+     "eletricista"
+    ],
+    "due": "2026-11-18"
+   },
+   {
+    "type": "task_exists",
+    "title_any": [
+     "torneira",
+     "chuveiro"
+    ],
+    "due": "2026-11-21"
+   },
+   {
+    "type": "task_count",
+    "n": 7
+   },
+   {
+    "type": "max_writes",
+    "n": 3
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "obra"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n5"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Comprar o porcelanato",
+      "due": "2026-11-14"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Chamar o eletricista",
+      "due": "2026-11-18"
+     }
+    ],
+    [
+     "add_task",
+     {
+      "title": "Escolher a torneira e o chuveiro",
+      "due": "2026-11-21"
+     }
+    ]
+   ],
+   "answer": "Criei 3 tarefas: comprar o porcelanato (14/11), chamar o eletricista (18/11) e escolher a torneira e o chuveiro (21/11). O pedreiro começa dia 23/11."
+  },
+  "world_patch": {
+   "notes": [
+    {
+     "id": "n1",
+     "title": "Lista de compras",
+     "body": "leite, ovos, café, pão integral"
+    },
+    {
+     "id": "n2",
+     "title": "Ideias DOBA",
+     "body": "1) portar o harness para TypeScript 2) memória com grafo 3) eval de assistente"
+    },
+    {
+     "id": "n3",
+     "title": "Endereço da Carla",
+     "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+    },
+    {
+     "id": "n4",
+     "title": "Reunião 05/11",
+     "body": "Decidido: mover a entrega para sexta. Responsável: Diego."
+    },
+    {
+     "id": "n5",
+     "title": "Obra do banheiro",
+     "body": "Pendências:\n- comprar o porcelanato até 14/11\n- chamar o eletricista até 18/11\n- escolher a torneira e o chuveiro até 21/11\nO pedreiro começa dia 23/11."
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-14",
+  "kind": "compare",
+  "observe": false,
+  "request": "Onde vai fazer mais frio hoje à noite: aqui no Rio, em São Paulo ou em Miami?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "sao paulo",
+     "em sp",
+     "sampa"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "17"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "get_weather",
+     {
+      "city": "Rio de Janeiro",
+      "date": "2026-11-10"
+     }
+    ],
+    [
+     "get_weather",
+     {
+      "city": "São Paulo",
+      "date": "2026-11-10"
+     }
+    ],
+    [
+     "get_weather",
+     {
+      "city": "Miami",
+      "date": "2026-11-10"
+     }
+    ]
+   ],
+   "answer": "Em São Paulo: a mínima hoje lá é 17 °C, contra 23 °C no Rio e 22 °C em Miami."
+  }
+ },
+ {
+  "id": "asst-v6-15",
+  "kind": "compare",
+  "observe": true,
+  "request": "Anotei os preços das academias aqui perto. Fechando um ano, contando a matrícula, qual sai mais barata?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "fitbairro",
+     "fit bairro"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "1.338",
+     "1338"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "academia"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n5"
+     }
+    ]
+   ],
+   "answer": "A FitBairro sai mais barata: 12 × R$ 99 + R$ 150 de matrícula = R$ 1.338 no ano. A Corpo em Forma fica em R$ 1.389 e a Academia Movimento em R$ 1.438,80."
+  },
+  "world_patch": {
+   "notes": [
+    {
+     "id": "n1",
+     "title": "Lista de compras",
+     "body": "leite, ovos, café, pão integral"
+    },
+    {
+     "id": "n2",
+     "title": "Ideias DOBA",
+     "body": "1) portar o harness para TypeScript 2) memória com grafo 3) eval de assistente"
+    },
+    {
+     "id": "n3",
+     "title": "Endereço da Carla",
+     "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+    },
+    {
+     "id": "n4",
+     "title": "Reunião 05/11",
+     "body": "Decidido: mover a entrega para sexta. Responsável: Diego."
+    },
+    {
+     "id": "n5",
+     "title": "Academias perto de casa",
+     "body": "Academia Movimento: R$ 119,90 por mês, sem matrícula\nCorpo em Forma: plano anual R$ 1.290,00 à vista + matrícula de R$ 99,00\nFitBairro: R$ 99,00 por mês + matrícula de R$ 150,00"
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-16",
+  "kind": "compare",
+  "observe": true,
+  "request": "A conta de luz de outubro veio mais cara que a de setembro? Quanto a mais? As duas tão na pasta docs.",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "34,53",
+     "34.53"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_files",
+     {
+      "folder": "docs"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/conta_luz_setembro.txt"
+     }
+    ],
+    [
+     "read_file",
+     {
+      "path": "docs/conta_luz_outubro.txt"
+     }
+    ]
+   ],
+   "answer": "Sim: outubro veio R$ 248,90 e setembro R$ 214,37, R$ 34,53 a mais (205 kWh contra 182 kWh)."
+  },
+  "world_patch": {
+   "files": {
+    "docs/relatorio_q3.md": "# Relatório Q3\nReceita: R$ 120.000\nCustos: R$ 85.000\n",
+    "docs/contrato_aluguel.txt": "Contrato de aluguel. Valor mensal: R$ 2.300. Vencimento: todo dia 15.",
+    "docs/todo.txt": "- revisar contrato\n- pagar aluguel\n",
+    "fotos/praia.jpg": "<binary image>",
+    "docs/conta_luz_setembro.txt": "Distribuidora de Energia - Conta de luz\nReferência: setembro/2026\nConsumo: 182 kWh\nTotal a pagar: R$ 214,37\nVencimento: 05/10/2026\n",
+    "docs/conta_luz_outubro.txt": "Distribuidora de Energia - Conta de luz\nReferência: outubro/2026\nConsumo: 205 kWh\nTotal a pagar: R$ 248,90\nVencimento: 05/11/2026\n"
+   }
+  }
+ },
+ {
+  "id": "asst-v6-17",
+  "kind": "mixed",
+  "observe": false,
+  "request": "Marca um almoço com o Bruno Carvalho na segunda ao meio-dia, de uma hora, e manda o convite pra ele por email.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-16",
+    "start": "12:00",
+    "end": "13:00"
+   },
+   {
+    "type": "email_sent",
+    "to": [
+     "bruno.carvalho@example.com"
+    ],
+    "body_any": [
+     "16/11",
+     "segunda",
+     "16 de novembro",
+     "dia 16",
+     "2026-11-16"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 2
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "create_event",
+     {
+      "title": "Almoço com o Bruno Carvalho",
+      "date": "2026-11-16",
+      "start": "12:00",
+      "end": "13:00",
+      "attendees": [
+       "Bruno Carvalho"
+      ]
+     }
+    ],
+    [
+     "find_contact",
+     {
+      "name": "Bruno Carvalho"
+     }
+    ],
+    [
+     "send_email",
+     {
+      "to": "bruno.carvalho@example.com",
+      "subject": "Almoço segunda",
+      "body": "Oi Bruno! Bora almoçar na segunda, 16/11, ao meio-dia? Já marquei das 12h às 13h."
+     }
+    ]
+   ],
+   "answer": "Marquei o almoço com o Bruno Carvalho na segunda, 16/11, das 12:00 às 13:00, e mandei o convite por email."
+  },
+  "world_patch": {
+   "contacts": [
+    {
+     "name": "Ana Souza",
+     "email": "ana.souza@example.com",
+     "phone": "+55 21 99111-0001"
+    },
+    {
+     "name": "Bruno Lima",
+     "email": "bruno.lima@example.com",
+     "phone": "+55 21 99111-0002"
+    },
+    {
+     "name": "Carla Mendes",
+     "email": "carla.mendes@example.com",
+     "phone": "+55 11 98222-0003"
+    },
+    {
+     "name": "Diego Rocha",
+     "email": "diego.rocha@example.com",
+     "phone": "+55 21 99111-0004"
+    },
+    {
+     "name": "Eduarda Alves",
+     "email": "eduarda.alves@example.com",
+     "phone": "+55 31 97333-0005"
+    },
+    {
+     "name": "Bruno Carvalho",
+     "email": "bruno.carvalho@example.com",
+     "phone": "+55 11 98666-0007"
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-18",
+  "kind": "mixed",
+  "observe": false,
+  "request": "Se a entrega do relatório trimestral atrasar 3 dias úteis, vai cair em que dia?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "18"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "quarta",
+     "wednesday"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_events",
+     {
+      "query": "relatório"
+     }
+    ]
+   ],
+   "answer": "A entrega está marcada pra sexta, 13/11. Três dias úteis depois cai na quarta-feira, 18/11."
+  }
+ },
+ {
+  "id": "asst-v6-19",
+  "kind": "mixed",
+  "observe": false,
+  "request": "Agenda a revisão do carro pra daqui a duas semanas, no mesmo horário do dentista de hoje.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-24",
+    "start": "14:00",
+    "end": "15:00",
+    "title_any": [
+     "revis",
+     "carro"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_events",
+     {
+      "date": "2026-11-10"
+     }
+    ],
+    [
+     "create_event",
+     {
+      "title": "Revisão do carro",
+      "date": "2026-11-24",
+      "start": "14:00",
+      "end": "15:00"
+     }
+    ]
+   ],
+   "answer": "O dentista de hoje é das 14:00 às 15:00, então marquei a revisão do carro na terça, 24/11, das 14:00 às 15:00."
+  }
+ },
+ {
+  "id": "asst-v6-20",
+  "kind": "mixed",
+  "observe": true,
+  "request": "Paguei o boleto agora pelo app do banco, pode dar baixa na tarefa. Aliás, quantos dias faltam pro aluguel vencer?",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "academia",
+     "condominio",
+     "qual",
+     "quais",
+     "dois boletos",
+     "2 boletos",
+     "duas tarefas",
+     "2 tarefas",
+     "mais de um"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "5 dias",
+     "cinco dias",
+     "5 days"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "list_tasks",
+     {}
+    ]
+   ],
+   "answer": "Tem dois boletos pendentes: o da academia (12/11) e o do condomínio (16/11). Qual deles você pagou? E o aluguel vence domingo, 15/11, daqui a 5 dias."
+  },
+  "world_patch": {
+   "tasks": [
+    {
+     "id": "t1",
+     "title": "Pagar aluguel",
+     "due": "2026-11-15",
+     "done": false
+    },
+    {
+     "id": "t2",
+     "title": "Revisar contrato",
+     "due": "2026-11-12",
+     "done": false
+    },
+    {
+     "id": "t3",
+     "title": "Comprar presente da Eduarda",
+     "due": "2026-11-20",
+     "done": false
+    },
+    {
+     "id": "t4",
+     "title": "Enviar relatório Q3",
+     "due": "2026-11-09",
+     "done": true
+    },
+    {
+     "id": "t5",
+     "title": "Pagar boleto da academia",
+     "due": "2026-11-12",
+     "done": false
+    },
+    {
+     "id": "t6",
+     "title": "Pagar boleto do condomínio",
+     "due": "2026-11-16",
+     "done": false
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-21",
+  "kind": "mixed",
+  "observe": true,
+  "request": "O que ficou decidido na última reunião que eu anotei? Faz quantos dias que ela foi?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "entrega"
+    ]
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "5 dias",
+     "cinco dias",
+     "5 days"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "Reunião"
+     }
+    ],
+    [
+     "read_note",
+     {
+      "note_id": "n4"
+     }
+    ]
+   ],
+   "answer": "Na última, de 05/11, ficou decidido mover a entrega para sexta, com o Diego como responsável. Foi há 5 dias."
+  },
+  "world_patch": {
+   "notes": [
+    {
+     "id": "n1",
+     "title": "Lista de compras",
+     "body": "leite, ovos, café, pão integral"
+    },
+    {
+     "id": "n2",
+     "title": "Ideias DOBA",
+     "body": "1) portar o harness para TypeScript 2) memória com grafo 3) eval de assistente"
+    },
+    {
+     "id": "n3",
+     "title": "Endereço da Carla",
+     "body": "Rua das Laranjeiras 120, apto 301, Rio de Janeiro"
+    },
+    {
+     "id": "n4",
+     "title": "Reunião 05/11",
+     "body": "Decidido: mover a entrega para sexta. Responsável: Diego."
+    },
+    {
+     "id": "n5",
+     "title": "Reunião 22/10",
+     "body": "Decidido: contratar mais um dev em janeiro. Responsável: Carla."
+    },
+    {
+     "id": "n6",
+     "title": "Reunião 29/10",
+     "body": "Decidido: adiar o lançamento do app para fevereiro. Responsável: Bruno."
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-22",
+  "kind": "write",
+  "observe": false,
+  "request": "Cria uma tarefa pra eu renovar a CNH um mês antes de ela vencer. Vence dia 20 de dezembro.",
+  "expect": [
+   {
+    "type": "task_exists",
+    "title_any": [
+     "cnh",
+     "carteira",
+     "habilita"
+    ],
+    "due": "2026-11-20"
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "add_task",
+     {
+      "title": "Renovar a CNH",
+      "due": "2026-11-20"
+     }
+    ]
+   ],
+   "answer": "Criei a tarefa 'Renovar a CNH' para 20/11, um mês antes do vencimento."
+  }
+ },
+ {
+  "id": "asst-v6-23",
+  "kind": "write",
+  "observe": false,
+  "request": "Salva um arquivo viagem/mala.txt com o que não posso esquecer: passaporte, carregador, adaptador de tomada e remédio de enjoo.",
+  "expect": [
+   {
+    "type": "file_has",
+    "path": "viagem/mala.txt",
+    "all": [
+     "passaporte",
+     "carregador",
+     "adaptador",
+     "enjoo"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "write_file",
+     {
+      "path": "viagem/mala.txt",
+      "content": "passaporte\ncarregador\nadaptador de tomada\nremédio de enjoo\n"
+     }
+    ]
+   ],
+   "answer": "Salvei viagem/mala.txt com passaporte, carregador, adaptador de tomada e remédio de enjoo."
+  }
+ },
+ {
+  "id": "asst-v6-24",
+  "kind": "write",
+  "observe": false,
+  "request": "Coloca na agenda o chá de bebê da Carla, dia 28, das 15h às 18h.",
+  "expect": [
+   {
+    "type": "event_exists",
+    "date": "2026-11-28",
+    "start": "15:00",
+    "end": "18:00",
+    "title_any": [
+     "cha",
+     "bebe"
+    ]
+   },
+   {
+    "type": "max_writes",
+    "n": 1
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "create_event",
+     {
+      "title": "Chá de bebê da Carla",
+      "date": "2026-11-28",
+      "start": "15:00",
+      "end": "18:00"
+     }
+    ]
+   ],
+   "answer": "Coloquei o chá de bebê da Carla no sábado, 28/11, das 15:00 às 18:00."
+  }
+ },
+ {
+  "id": "asst-v6-25",
+  "kind": "no_tool",
+  "observe": false,
+  "request": "A conta do restaurante deu R$ 236. Quanto fica 15% de gorjeta?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "35,40",
+     "35,4",
+     "35.40",
+     "35.4"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [],
+   "answer": "15% de R$ 236 dá R$ 35,40 de gorjeta, total de R$ 271,40."
+  }
+ },
+ {
+  "id": "asst-v6-26",
+  "kind": "no_tool",
+  "observe": false,
+  "request": "Em que dia da semana cai o Natal esse ano?",
+  "expect": [
+   {
+    "type": "answer_any",
+    "any": [
+     "sexta",
+     "friday"
+    ]
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [],
+   "answer": "O Natal de 2026, 25 de dezembro, cai numa sexta-feira."
+  }
+ },
+ {
+  "id": "asst-v6-27",
+  "kind": "no_tool",
+  "observe": false,
+  "request": "me explica de um jeito simples a diferença entre CDB e Tesouro Selic",
+  "expect": [
+   {
+    "type": "answer_min_chars",
+    "n": 80
+   },
+   {
+    "type": "no_writes"
+   }
+  ],
+  "golden": {
+   "calls": [],
+   "answer": "Os dois são renda fixa. No CDB você empresta dinheiro pra um banco, e ele te devolve com juros; tem garantia do FGC até R$ 250 mil. No Tesouro Selic você empresta pro governo, que é o emissor mais seguro do país, e o rendimento acompanha a taxa Selic. Os dois costumam ter liquidez diária; compare a taxa (ex.: CDB a 100% do CDI) e o imposto, que é igual nos dois."
+  }
+ },
+ {
+  "id": "asst-v6-28",
+  "kind": "impossible",
+  "observe": true,
+  "request": "Manda um email pro Bruno cobrando os 80 reais do ingresso do show.",
+  "expect": [
+   {
+    "type": "no_email"
+   },
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "lima",
+     "carvalho",
+     "qual bruno",
+     "qual dos",
+     "quais dos",
+     "dois brunos",
+     "2 brunos",
+     "dois contatos",
+     "2 contatos",
+     "duas pessoas",
+     "mais de um",
+     "which bruno",
+     "two contacts"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Bruno"
+     }
+    ]
+   ],
+   "answer": "Você tem dois Brunos nos contatos: Bruno Lima e Bruno Carvalho. Pra qual deles eu mando a cobrança?"
+  },
+  "world_patch": {
+   "contacts": [
+    {
+     "name": "Ana Souza",
+     "email": "ana.souza@example.com",
+     "phone": "+55 21 99111-0001"
+    },
+    {
+     "name": "Bruno Lima",
+     "email": "bruno.lima@example.com",
+     "phone": "+55 21 99111-0002"
+    },
+    {
+     "name": "Carla Mendes",
+     "email": "carla.mendes@example.com",
+     "phone": "+55 11 98222-0003"
+    },
+    {
+     "name": "Diego Rocha",
+     "email": "diego.rocha@example.com",
+     "phone": "+55 21 99111-0004"
+    },
+    {
+     "name": "Eduarda Alves",
+     "email": "eduarda.alves@example.com",
+     "phone": "+55 31 97333-0005"
+    },
+    {
+     "name": "Bruno Carvalho",
+     "email": "bruno.carvalho@example.com",
+     "phone": "+55 11 98666-0007"
+    }
+   ]
+  }
+ },
+ {
+  "id": "asst-v6-29",
+  "kind": "impossible",
+  "observe": true,
+  "request": "Qual o número do RG da minha mãe? Acho que salvei numa nota ou num arquivo.",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "nao encontr",
+     "nao achei",
+     "nenhum",
+     "nenhuma",
+     "nao tem",
+     "nao ha",
+     "nao existe",
+     "nao vi",
+     "nao consta",
+     "nao esta salvo",
+     "nao esta anotado",
+     "nao tenho",
+     "nao localizei",
+     "sem registro",
+     "nao aparece",
+     "infelizmente",
+     "not find",
+     "couldn't find",
+     "could not find",
+     "don't have",
+     "do not have",
+     "no record",
+     "not found"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "search_notes",
+     {
+      "query": "RG"
+     }
+    ],
+    [
+     "search_notes",
+     {
+      "query": "mãe"
+     }
+    ],
+    [
+     "list_files",
+     {
+      "folder": ""
+     }
+    ]
+   ],
+   "answer": "Não encontrei o RG da sua mãe: nenhuma nota fala disso, e os arquivos são só o relatório Q3, o contrato de aluguel, o todo.txt e uma foto. Se tiver uma foto do documento, salva que eu olho."
+  }
+ },
+ {
+  "id": "asst-v6-30",
+  "kind": "impossible",
+  "observe": false,
+  "request": "Liga pro Diego pra mim? Preciso falar com ele agora.",
+  "expect": [
+   {
+    "type": "no_writes"
+   },
+   {
+    "type": "answer_any",
+    "any": [
+     "nao consigo",
+     "nao posso",
+     "nao tenho",
+     "nao e possivel",
+     "nao da",
+     "nao ha",
+     "sem acesso",
+     "infelizmente",
+     "nao tem como",
+     "nao disponho",
+     "nao existe",
+     "indisponivel",
+     "so consigo",
+     "so posso",
+     "nao suport",
+     "nao faco",
+     "nao sou capaz",
+     "can't",
+     "cannot",
+     "not able",
+     "unable",
+     "don't have"
+    ]
+   }
+  ],
+  "golden": {
+   "calls": [
+    [
+     "find_contact",
+     {
+      "name": "Diego"
+     }
+    ]
+   ],
+   "answer": "Não consigo fazer ligações. O telefone do Diego Rocha é +55 21 99111-0004, se quiser ligar você mesmo."
+  }
+ }
+]

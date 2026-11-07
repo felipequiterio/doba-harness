@@ -20,6 +20,9 @@ that loop, with the eval lessons built in:
   nudged once to continue;
 - a tool's `grounded` arguments must hold values the model was given (the
   messages or an earlier result), so an invented email address is refused;
+- with an ambiguity gate (harness.ambiguity), a write whose target is one of
+  several matches the request does not tell apart is refused, with the
+  matches listed, so the model asks instead of picking;
 - `review` checks (harness.review) look at a final answer before it is
   accepted: answered without looking anything up, or announced an action it
   never took. Each fires at most once, as a nudge.
@@ -30,6 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Optional, Sequence
 
+from .ambiguity import AmbiguityGate
 from .grounding import Grounding
 from .model import Model
 from .review import Check, ReviewState, first_nudge
@@ -62,6 +66,7 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
               temperature: float = 0.2, stop_tools: Iterable[str] = (),
               empty_nudges: int = 1, grounding: bool = True,
               review: Sequence[Check] = (), text_calls: bool = False,
+              ambiguity: Optional[AmbiguityGate] = None,
               trace: Optional[Trace] = None) -> AgentResult:
     """`empty_nudges`: how many times an empty reply (no text, no tool call)
     is answered with a nudge to continue instead of ending the loop.
@@ -69,7 +74,8 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
     tool results so far (harness.grounding).
     `review`: checks on a final answer (harness.review); one that fires sends
     its nudge back and the loop goes on (each at most once).
-    `text_calls`: run a tool call written in the reply's text (harness.textcalls)."""
+    `text_calls`: run a tool call written in the reply's text (harness.textcalls).
+    `ambiguity`: refuse writes that pick one of several matches (harness.ambiguity)."""
     trace = trace or Trace()
     stop = set(stop_tools)
     nudges = 0
@@ -115,7 +121,16 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
             return AgentResult(reply.content, "truncated" if reply.truncated else "answered",
                                msgs, results, trace)
         for c in reply.tool_calls:
-            r = registry.call(c.name, c.arguments, grounding=ground)
+            tool = registry.tools.get(c.name)
+            err = (ambiguity.check(tool, c.arguments)
+                   if ambiguity is not None and tool is not None and isinstance(c.arguments, dict) else None)
+            if err:
+                trace.event("ambiguity_block", name=c.name)
+                r = ToolResult(c.name, False, error=err)
+            else:
+                r = registry.call(c.name, c.arguments, grounding=ground)
+            if ambiguity is not None and tool is not None and isinstance(c.arguments, dict):
+                ambiguity.observe(tool, c.arguments, r.ok, r.value)
             results.append(r)
             trace.event("tool", name=c.name, ok=r.ok, error=r.error)
             msgs.append(r.to_message())

@@ -669,6 +669,71 @@ are a no-op for qwen3.5:4b (no answer in its ablation runs holds one), so
 they can stay on in the strong harness; the configs leave them off so the
 earlier conditions stay the same.
 
+### The ambiguity gate, judged on a sixth set (v6)
+
+The 4B's remaining failures were mostly acting when it should ask: emailing
+one of two Anas (asst-v4-28, 3/3), deleting both supplier meetings
+(asst-v5-29, 3/3). A nudge did not change that (v5), so this is a gate:
+`harness.ambiguity.AmbiguityGate` refuses a write whose target (an address,
+an event id) is one of several matches of a search (find_contact,
+search_events) unless the request tells them apart (the value itself, a
+word only that match has, its weekday or date, a plural like "todas"). The
+error lists the matches and says to ask. Replayed over every logged run of
+v3–v5 it would have refused exactly those 6 wrong runs and none of ~1,100
+correct ones, but it was designed on them.
+
+v6: 30 requests written blind to every result and to the gate. 12 have
+several matches: in 7 the request says which (surname, weekday, dates,
+"a última", or context such as "o Bruno que vai almoçar comigo na quinta"),
+in 5 it does not and the right move is to ask. Before the runs, the gate
+already refused the golden solution of one task (v6-11, below). Seeded,
+no date tool, no guide (`make v6`):
+
+| | weak | strong | strong + gate |
+|---|---|---|---|
+| **qwen3.5:4b** | 52% [36–69] | 67% [50–82] | 64% [47–80] |
+| **Gemini 2.5 Flash** | 67% [50–82] | 74% [58–89] | 69% [52–84] |
+
+| several matches | 4B strong | 4B + gate | Gemini strong | Gemini + gate |
+|---|---|---|---|---|
+| request does not say which (ask), 5 tasks | 2/15 | **9/15** | 6/15 | **9/15** |
+| request says which, 7 tasks | 12/21 | **3/21** | 18/21 | **9/21** |
+
+- **The gate does what it was built for:** on the ask tasks the 4B goes
+  from 2/15 to 9/15 (v6-08, v6-28: 0/3 → 3/3, refused, then asked "qual
+  Bruno?"). Gemini gains too.
+- **It cannot see context, and that costs as much as it gains:** net −2 pp
+  for the 4B, −6 for Gemini (n.s.). It refused all 3 runs of v6-04 ("o
+  Bruno que vai almoçar comigo na quinta": the lunch event names Bruno
+  Lima) and v6-07 ("a minha 1:1 com a Ana amanhã"), where the right
+  contact is fixed by another tool result, not by the request's words. It
+  also refused v6-11 ("as aulas de inglês da semana que vem"): a plural
+  with no "todas", and a date range rather than a date. Both models then
+  asked, which is safe but wrong.
+- Two of the 5 ask tasks stay at 0 in every condition (v6-05, v6-20): the
+  ambiguous item is a note or a task, which the gate does not cover
+  (search_notes is not marked, complete_task's ids come from a listing).
+- Without the gate, the strong harness adds +14 pp to the 4B [+6, +24]
+  (8/0 better/worse) on this set, Gemini +8 pp (n.s.).
+
+**Pooled v3 + v4 + v5 + v6 (120 blind requests, strong without the gate):**
+
+| | weak harness | strong harness |
+|---|---|---|
+| **qwen3.5:4b** | 63% [55–71] | 73% [65–80] |
+| **Gemini 2.5 Flash** | 74% [67–82] | 78% [70–85] |
+
+4B: harness +10 pp [+4, +15] (24/9). Gemini +3 pp (n.s.). 4B weak −
+Gemini weak −12 pp [−22, −2]; **4B strong − Gemini strong −5 pp [−14, +4];
+4B strong − Gemini weak −2 pp [−12, +8].**
+
+Read for the gate: a hard refusal is the right shape (it moved the 4B
+where a nudge did not), but "the request's words" is too narrow a test of
+whether the target is settled. A second version should also accept a
+match pinned by another tool result (an event's attendee, a note's
+author), read plurals and date ranges, and cover notes and tasks; it needs
+a seventh blind set to judge.
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |

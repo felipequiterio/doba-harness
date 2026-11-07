@@ -158,20 +158,21 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
                   dates: bool = False, guide: bool = False,
                   grounding: Optional[bool] = None,
                   empty_nudge: Optional[bool] = None,
-                  text_calls: bool = False) -> tuple[dict[str, Any], str]:
+                  text_calls: bool = False, ambiguity: bool = False) -> tuple[dict[str, Any], str]:
     """`weak`: the bare-loop baseline -- ReAct with no calendar, no calculator,
     no provenance check and no empty-reply nudge (the "weak harness").
     `grounding` (the provenance check) and `empty_nudge` default to on for the
     strong harness; turning one off ablates that part alone.
     `text_calls`: run tool calls the model wrote as text (harness.textcalls).
-    A harness part, so off in the weak harness.
+    `ambiguity`: refuse a write that picks one of several matches (harness.ambiguity).
+    Harness parts, so off in the weak harness.
     `guide`: errors and results that say what to do next (world.registry guide) and
     answer review (harness.review: looked something up, did what it said)."""
     if weak:
         if strategy != "react":
             raise ValueError("the weak harness is ReAct only")
         calendar = calculator = dates = guide = False
-        grounding = empty_nudge = text_calls = False
+        grounding = empty_nudge = text_calls = ambiguity = False
     grounding = True if grounding is None else grounding
     empty_nudge = True if empty_nudge is None else empty_nudge
     w = world.new_world(task.get("world_patch"))
@@ -189,7 +190,7 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
     res = solve_tools(model, task["request"], reg, strategy, plan=tcfg, max_rounds=max_rounds,
                       react_max_tokens=react_max_tokens, react_grounding=grounding,
                       react_empty_nudges=1 if empty_nudge else 0, react_review=review,
-                      react_text_calls=text_calls, notes=notes, trace=tr)
+                      react_text_calls=text_calls, react_ambiguity=ambiguity, notes=notes, trace=tr)
     ok, failed = world.check(task, w, res.answer)
     n_calls = sum(1 for e in tr.events if e["kind"] == "tool")
     if res.plan is not None:
@@ -199,7 +200,8 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
     rec = {"kind": task["kind"], "observe": task["observe"], "calendar": calendar, "calculator": calculator,
            "harness": "weak" if weak else "strong", "weak_harness": weak, "search": search,
            "date_tool": dates, "guide": guide, "grounding": grounding, "empty_nudge": empty_nudge,
-           "text_calls": text_calls,
+           "text_calls": text_calls, "ambiguity": ambiguity,
+           "ambiguity_blocks": sum(1 for e in tr.events if e["kind"] == "ambiguity_block"),
            "text_call_rounds": sum(1 for e in tr.events if e["kind"] == "text_tool_calls"),
            "review_nudges": [e["check"] for e in tr.events if e["kind"] == "review_nudge"],
            "status": res.status, "stages": res.stages,
@@ -307,6 +309,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                     help="override assistant.empty_nudge (one nudge after an empty reply)")
     ap.add_argument("--text-calls", choices=("on", "off"), default=None,
                     help="override assistant.text_calls (run tool calls the model wrote as text)")
+    ap.add_argument("--ambiguity", choices=("on", "off"), default=None,
+                    help="override assistant.ambiguity (refuse writes that pick one of several matches)")
     ap.add_argument("--search", choices=world.SEARCH_MODES, default=None,
                     help="override assistant.search (how search_notes / search_events match)")
     ap.add_argument("--sampling-seed", default=None, metavar="N|off",
@@ -372,8 +376,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     grounding = bool(ac.get("grounding", True)) if args.grounding is None else args.grounding == "on"
     empty_nudge = bool(ac.get("empty_nudge", True)) if args.empty_nudge is None else args.empty_nudge == "on"
     text_calls = bool(ac.get("text_calls", False)) if args.text_calls is None else args.text_calls == "on"
+    ambiguity = bool(ac.get("ambiguity", False)) if args.ambiguity is None else args.ambiguity == "on"
     if weak:
-        calendar = calculator = dates = guide = grounding = empty_nudge = text_calls = False
+        calendar = calculator = dates = guide = grounding = empty_nudge = text_calls = ambiguity = False
         if any(s != "react" for s in strategies if "assistant" in suites):
             raise SystemExit("--harness weak runs the react strategy only")
     mcfg = cfg.get("model") or cfg["local_model"]
@@ -397,7 +402,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
           f"= {total} runs · {'stub' if args.stub else mcfg['model_name']} "
           f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'} search={search} dates={dates} guide={guide} "
-          f"grounding={grounding} empty_nudge={empty_nudge} text_calls={text_calls} "
+          f"grounding={grounding} empty_nudge={empty_nudge} text_calls={text_calls} ambiguity={ambiguity} "
           f"sampling_seed={sampling_seed}")
     print(f"run dir: {run_dir}\n" + "-" * 78)
 
@@ -429,7 +434,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                                                  calendar=calendar, calculator=calculator, weak=weak,
                                                  search=search, dates=dates, guide=guide,
                                                  grounding=grounding, empty_nudge=empty_nudge,
-                                                 text_calls=text_calls)
+                                                 text_calls=text_calls, ambiguity=ambiguity)
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
                            "run_idx": run_idx, "sampling_seed": seed,
                            "model": "stub" if args.stub else mcfg["model_name"],

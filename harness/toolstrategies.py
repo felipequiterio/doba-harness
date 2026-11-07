@@ -23,6 +23,7 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Optional, Sequence
 
+from .ambiguity import AmbiguityGate
 from .agent import AgentResult, run_agent
 from .model import Model
 from .review import Check
@@ -98,11 +99,13 @@ def solve_tools(model: Model, request: str, registry: ToolRegistry, strategy: st
                 react_max_tokens: int = 2048, react_think: Optional[bool] = False,
                 react_grounding: bool = True, react_empty_nudges: int = 1,
                 react_review: Sequence[Check] = (), react_text_calls: bool = False,
+                react_ambiguity: bool = False,
                 notes: Sequence[str] = (), trace: Optional[Trace] = None) -> ToolStrategyResult:
     """`react_grounding` / `react_empty_nudges`: run_agent's provenance check
     and empty-reply nudge (off for a bare "weak harness" baseline).
     `react_review`: answer checks for run_agent (harness.review).
-    `react_text_calls`: run tool calls written as text (harness.textcalls)."""
+    `react_text_calls`: run tool calls written as text (harness.textcalls).
+    `react_ambiguity`: the ambiguity gate on the request (harness.ambiguity)."""
     if strategy not in STRATEGIES:
         raise ValueError(f"unknown strategy {strategy!r}; one of {STRATEGIES}")
     pcfg = plan or ToolPlanConfig()
@@ -121,7 +124,8 @@ def solve_tools(model: Model, request: str, registry: ToolRegistry, strategy: st
                        max_rounds=max_rounds, max_tokens=react_max_tokens, think=react_think,
                        temperature=pcfg.temperature, stop_tools=(), empty_nudges=react_empty_nudges,
                        grounding=react_grounding, review=react_review,
-                       text_calls=react_text_calls, trace=trace)
+                       text_calls=react_text_calls,
+                       ambiguity=AmbiguityGate(request) if react_ambiguity else None, trace=trace)
         out.agent = ag
         out.answer = ag.content or None
         out.status = {"answered": "ok"}.get(ag.stopped_reason, ag.stopped_reason)

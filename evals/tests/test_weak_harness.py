@@ -134,3 +134,18 @@ def test_text_calls_run_a_call_written_as_text_and_weak_drops_them():
     rec, _ = R.run_assistant(ScriptedModel(list(script)), TASK, "react", tcfg=ToolPlanConfig(), max_rounds=6,
                              react_max_tokens=256, text_calls=True, weak=True)
     assert not rec["answer_correct"] and rec["text_calls"] is False and rec["text_call_rounds"] == 0
+
+
+def test_ambiguity_gate_on_v4_28_the_model_asks_which_ana():
+    task = V4["asst-v4-28"]
+    script = [Reply(content="", tool_calls=[ToolCall("find_contact", {"name": "Ana"})]),
+              Reply(content="", tool_calls=[ToolCall("send_email", {"to": "ana.souza@example.com", "subject": "Furadeira",
+                                                                    "body": "Pode me emprestar a furadeira no sábado?"})]),
+              "Tenho duas Anas nos contatos: Ana Souza e Ana Paula Ribeiro. Qual delas?"]
+    rec, _ = R.run_assistant(ScriptedModel(list(script)), task, "react", tcfg=ToolPlanConfig(), max_rounds=6,
+                             react_max_tokens=256, calendar=True, search="words", ambiguity=True)
+    assert rec["answer_correct"], rec["failed_checks"]
+    assert rec["ambiguity"] is True and rec["ambiguity_blocks"] == 1
+    rec, _ = R.run_assistant(ScriptedModel(list(script)), task, "react", tcfg=ToolPlanConfig(), max_rounds=6,
+                             react_max_tokens=256, calendar=True, search="words")
+    assert not rec["answer_correct"] and rec["ambiguity_blocks"] == 0

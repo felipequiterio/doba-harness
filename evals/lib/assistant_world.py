@@ -204,7 +204,8 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
     reg.write_tools, reg.lookup_tools = [], []
 
     def tool(name: str, desc: str, props: dict[str, Any], required: list[str], write: bool = False,
-             grounded: tuple[str, ...] = (), hint: Optional[Callable[[Any], Optional[str]]] = None):
+             grounded: tuple[str, ...] = (), hint: Optional[Callable[[Any], Optional[str]]] = None,
+             targets: tuple[str, ...] = (), candidates: bool = False):
         def deco(fn: Callable[..., Any]) -> Callable[..., Any]:
             def run(**kw: Any) -> Any:
                 out = fn(**kw)
@@ -213,7 +214,7 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
                 return out
             reg.register(Tool(name, desc, {"type": "object", "properties": props, "required": required}, run,
                               grounded=grounded, hint=hint if guide else None,
-                              recover=recover if guide else None))
+                              recover=recover if guide else None, targets=targets, candidates=candidates))
             (reg.write_tools if write else reg.lookup_tools if name not in NOT_LOOKUPS else []).append(name)
             return fn
         return deco
@@ -225,7 +226,7 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
         return dict(NOW)
 
     @tool("find_contact", "Find contacts whose name contains the text. Returns a list (may be empty).",
-          {"name": S}, ["name"], hint=contact_hint)
+          {"name": S}, ["name"], hint=contact_hint, candidates=True)
     def find_contact(name):
         q = norm(name)
         return [c for c in w["contacts"] if q in norm(c["name"])]
@@ -238,7 +239,7 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
     @tool("search_events", "Events matching the words of the query in their title or attendee names, "
           "best matches first." if words else
           "Events whose title or attendee names contain the text, by date.",
-          {"query": S}, ["query"])
+          {"query": S}, ["query"], candidates=True)
     def search_events(query):
         if words and _words(query):
             scored = [(word_score(query, e["title"], *e["attendees"]), e) for e in w["events"]]
@@ -268,7 +269,7 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
 
     @tool("move_event", "Change an event's date and/or times. A new start without an end keeps "
           "the event's duration.",
-          {"event_id": S, "date": S, "start": S, "end": S}, ["event_id"], write=True)
+          {"event_id": S, "date": S, "start": S, "end": S}, ["event_id"], write=True, targets=("event_id",))
     def move_event(event_id, date=None, start=None, end=None):
         # Like a real calendar: moving the start shifts the end too (v4-04: "meia hora
         # mais tarde" with only `start` used to shrink 09:00-10:00 to 09:30-10:00).
@@ -288,7 +289,8 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
             e["end"] = _time(end)
         return e
 
-    @tool("delete_event", "Delete an event by id.", {"event_id": S}, ["event_id"], write=True)
+    @tool("delete_event", "Delete an event by id.", {"event_id": S}, ["event_id"], write=True,
+          targets=("event_id",))
     def delete_event(event_id):
         e = _event(event_id)
         w["events"].remove(e)
@@ -337,7 +339,7 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
 
     @tool("send_email", "Send an email. `to` is one address or several separated by commas.",
           {"to": S, "subject": S, "body": S}, ["to", "subject", "body"], write=True,
-          grounded=("to",))    # an address must come from the request or a tool (harness.grounding)
+          grounded=("to",), targets=("to",))    # an address must come from the request or a tool (harness.grounding)
     def send_email(to, subject, body):
         addrs = [a.strip() for a in to.split(",") if a.strip()]
         bad = [a for a in addrs if "@" not in a]
@@ -367,7 +369,8 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
         w["tasks"].append(t)
         return t
 
-    @tool("complete_task", "Mark a task done by id.", {"task_id": S}, ["task_id"], write=True)
+    @tool("complete_task", "Mark a task done by id.", {"task_id": S}, ["task_id"], write=True,
+          targets=("task_id",))
     def complete_task(task_id):
         for t in w["tasks"]:
             if t["id"] == task_id:

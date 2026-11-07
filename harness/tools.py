@@ -36,6 +36,10 @@ class Tool:
     # error, saying what to do next; the value itself is unchanged.
     hint: Optional[Callable[[Any], Optional[str]]] = None       # successful value -> note
     recover: Optional[Callable[[str], Optional[str]]] = None    # error message -> how to recover
+    # Ambiguity gate (harness.ambiguity): args naming an existing thing, and
+    # whether this tool's list result is a set of matches for a query.
+    targets: tuple[str, ...] = ()
+    candidates: bool = False
 
     def spec(self) -> dict[str, Any]:
         """Native tool spec (Ollama / OpenAI function-calling shape)."""
