@@ -104,3 +104,13 @@ def test_v4_shape():
 @pytest.mark.parametrize("task", V4, ids=[t["id"] for t in V4])
 def test_v4_golden_passes_grounded_and_doing_nothing_fails(task):
     test_heldout_golden_passes_grounded_and_doing_nothing_fails(task)
+
+
+def test_move_event_keeps_the_duration_when_only_the_start_changes():
+    # v4-04: "joga pra meia hora mais tarde" with only `start` shrank 09:00-10:00 to 09:30-10:00.
+    w = W.new_world()
+    reg = W.registry(w)
+    ev = next(e for e in w["events"] if e["start"] == "09:00" and e["end"] == "10:00")
+    assert reg.call("move_event", {"event_id": ev["id"], "start": "09:30"}).value["end"] == "10:30"
+    assert reg.call("move_event", {"event_id": ev["id"], "start": "11:00", "end": "11:15"}).value["end"] == "11:15"
+    assert reg.call("move_event", {"event_id": ev["id"], "date": "2026-11-12"}).value["start"] == "11:00"

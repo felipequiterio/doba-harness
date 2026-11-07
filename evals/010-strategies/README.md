@@ -397,6 +397,74 @@ part of the gap (+7 pp), and what is left is concrete: date arithmetic,
 conditions and refusals. A date tool and a compliance check are the next
 harness work, measured against the same reference.
 
+### The date tool, judged on a fourth set (v4)
+
+`harness.dates.date_calc` / `date_tool` (made after v3): one expression over
+dates, clock times and durations (`2026-11-18 + 2w`, `2026-12-04 -
+2026-11-10`, `18:40 + 1h35`, `(10:30 - 09:00) + (16:15 - 14:00)`), plus a
+note to use it for any date or time arithmetic. Judged on `v4-heldout.json`:
+30 new requests written blind to every earlier result, same kind mix as v3
+(`make v4`, word search, ReAct, N=3, 540 runs; Gemini ~US$ 0.40).
+
+A first pass found a fake-world bug: `move_event` with only a new `start`
+kept the old end, so "meia hora mais tarde" shrank 09:00–10:00 to
+09:30–10:00 (asst-v4-04: Gemini strong 0/3). It now keeps the duration,
+like a real calendar; everything was rerun. Numbers below are the rerun.
+
+| | weak harness | strong | strong + date_calc |
+|---|---|---|---|
+| **qwen3.5:4b** | 61% [46–77] | 67% [51–81] | **69% [53–82]** |
+| **Gemini 2.5 Flash** | 74% [59–89] | 76% [60–90] | 70% [53–87] |
+
+- **The date tool does not pay, for either model:** 4B +2 pp [−9, +14]
+  (better/worse/tie 5/5/20), Gemini −6 pp [−18, +7]. It computes correctly
+  but cannot fix its inputs. The 4B passed invented ones: "09:00 + 50min"
+  for "do dentista eu vou direto pro aeroporto" without looking up the
+  dentist (asst-v4-20, 0/9), `2026-11-17 - 2026-11-10` for a task due on
+  the 20th that it never listed (asst-v4-17).
+- **Its type system is too narrow for how models use it.** 16 of the 4B's
+  date_calc calls were errors: plain arithmetic (`180 * 2`, fuel cost) and
+  date + clock duration (`2026-11-13 + 30min`, for back-to-back meetings).
+  Gemini sent `180km * 2 / 12km_per_liter * 6.29`, got the error, then
+  asked the user for the price it had been given (asst-v4-25: 3/3 without
+  the tool, 0/3 with it).
+- **The harness still helps the 4B more:** +6 pp strong − weak (+8 with
+  the date tool), Gemini +1 pp. Neither is significant.
+- **The 4B vs Gemini gap on v4:** −9 pp (strong vs strong), −1 pp with the
+  date tool on both. The 4B wins asst-v4-11 (emails everyone in tomorrow's
+  meetings: Gemini sends to names, reads the "must be email addresses"
+  error, gives up, 0/9) and asst-v4-25 (fuel cost: 9/9 vs 3/9). It loses refusals (asst-v4-30 "faz
+  um pix": 0/9 vs 9/9), lookups it skips (v4-12, v4-09, v4-19) and the two
+  Anas (asst-v4-28: the 4B emails the first one, 0/9).
+- **Gemini varies between runs, the 4B does not.** The pre-fix pass gave
+  Gemini weak 63% (here 74%; v4-28 went 0/3 → 3/3) with no change that
+  touches it; the 4B moved ±2 pp. Differences under ~10 pp between Gemini
+  conditions are noise at N=3.
+- **Shared failures:** asst-v4-06 is 0 in every condition (both models
+  suggest the gym slot instead of creating it; the request says "quero
+  encaixar"). asst-v4-17 and v4-20 are 0–2/3 everywhere: the 4B invents the
+  inputs, Gemini asks for what it should look up.
+
+**Pooled v3 + v4 (60 requests, same conditions without the date tool):**
+
+| | weak harness | strong harness |
+|---|---|---|
+| **qwen3.5:4b** | 67% [57–78] | 73% [62–83] |
+| **Gemini 2.5 Flash** | 82% [72–91] | 84% [74–92] |
+
+4B strong − Gemini weak −9 pp [−22, +4]; 4B strong − Gemini strong −11 pp
+[−22, +1] (p=0.08); 4B weak − Gemini weak −15 pp [−28, −2] (significant).
+The harness adds +6 pp to the 4B [−2, +15] and +2 pp to Gemini.
+
+**Read for the thesis:** on 60 blind requests the harness closes about a
+third of the gap (−15 → −9 pp against weak Gemini), and the rest is not
+arithmetic: it is looking things up before answering, asking when a
+request is ambiguous (two Anas) and refusing what no tool does. A date
+calculator does not fix that; the next harness work is in the loop —
+check that the inputs of a write or a computation came from the request or
+a tool result (as the email check does), and make errors say how to
+recover ("use find_contact for the address").
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |

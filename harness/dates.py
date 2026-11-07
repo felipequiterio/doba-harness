@@ -219,7 +219,8 @@ def date_calc(expr: str) -> str:
         return _fmt_dur(v.v)
     if v.kind == "days":
         n = v.v
-        return f"{n:g} days" + (f" ({n / 7:g} weeks)" if n and n % 7 == 0 else "")
+        weeks = f" ({n / 7:g} week{'' if abs(n) == 7 else 's'})" if n and n % 7 == 0 else ""
+        return f"{n:g} day{'' if abs(n) == 1 else 's'}" + weeks
     return f"{v.v:g}"
 
 

@@ -7,7 +7,7 @@
 #   make heldout   — react, adaptive, plan on the held-out assistant set (v2)
 #   make v3        — third set: react 2x2 (calendar x calc) + plan, adaptive (540 runs)
 #   make big       — v3 with Gemini 2.5 Flash (OpenRouter): weak and strong harness; 4B weak
-#   make v4        — fourth set: date tool. 4B weak / strong / strong+dates, Gemini weak / strong+dates
+#   make v4        — fourth set: date tool. 4B weak / strong / strong+dates, Gemini weak / strong / strong+dates
 #   make run       — both
 
 ROOT       := ..
@@ -49,11 +49,12 @@ big: ## v3 reference: Gemini 2.5 Flash weak + strong harness, and the 4B with th
 V4  := $(PY) -m lib.run_strategies --config $(abspath config_v4.yaml) --suites assistant --strategies react
 V4B := $(PY) -m lib.run_strategies --config $(abspath config_v4_big.yaml) --suites assistant --strategies react
 
-v4: ## Fourth set (v4): the date tool, 4B and Gemini (270 local + 180 API runs).
+v4: ## Fourth set (v4): the date tool, 4B and Gemini (270 local + 270 API runs).
 	$(V4) --harness weak
 	$(V4) --harness strong --dates off
 	$(V4) --harness strong --dates on
 	$(V4B) --harness weak
+	$(V4B) --harness strong --dates off
 	$(V4B) --harness strong --dates on
 
 astro: ## Astro suite: 38 problems × 4 strategies × N=3.

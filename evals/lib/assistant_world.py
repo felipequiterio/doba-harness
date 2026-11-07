@@ -231,14 +231,24 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
                 return e
         raise ValueError(f"no event with id {event_id!r}")
 
-    @tool("move_event", "Change an event's date and/or times.",
+    @tool("move_event", "Change an event's date and/or times. A new start without an end keeps "
+          "the event's duration.",
           {"event_id": S, "date": S, "start": S, "end": S}, ["event_id"], write=True)
     def move_event(event_id, date=None, start=None, end=None):
+        # Like a real calendar: moving the start shifts the end too (v4-04: "meia hora
+        # mais tarde" with only `start` used to shrink 09:00-10:00 to 09:30-10:00).
         e = _event(event_id)
         if date is not None:
             e["date"] = _date(date)
         if start is not None:
-            e["start"] = _time(start)
+            new = _time(start)
+            if end is None:
+                mins = lambda t: int(t[:2]) * 60 + int(t[3:5])
+                dur = mins(e["end"]) - mins(e["start"])
+                m = mins(new) + dur
+                if 0 <= m < 24 * 60:
+                    e["end"] = f"{m // 60:02d}:{m % 60:02d}"
+            e["start"] = new
         if end is not None:
             e["end"] = _time(end)
         return e
