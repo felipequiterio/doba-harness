@@ -465,6 +465,73 @@ check that the inputs of a write or a computation came from the request or
 a tool result (as the email check does), and make errors say how to
 recover ("use find_contact for the address").
 
+### Guidance, judged on a fifth set (v5)
+
+`assistant.guide` / `--guide on` (made after v4, strong harness only):
+- answer review (`harness.review`), each check at most one nudge per run:
+  `looked_up`: answered without a successful lookup call, so it is told to
+  look before guessing or asking the user; `did_what_it_said`: "vou
+  enviar…" with no write;
+- `Tool.recover` / `Tool.hint`: errors say how to recover (`to` must be
+  addresses → "look each address up with find_contact"; unknown ids → which
+  tool lists them), and `find_contact` flags several matches;
+- `date_calc` gained `*` and `/` and errors that say how to fix the
+  expression. That applies to every strong condition here; only the review
+  and the hints are behind `guide`.
+
+`v5-heldout.json`: 30 requests written blind by a subagent that read only
+the world and the earlier datasets (no results, no READMEs), same kind mix
+(`make v5`, ReAct, word search, N=3, 540 runs; Gemini ~US$ 0.40).
+
+| | weak harness | strong (+date_calc) | strong + guide |
+|---|---|---|---|
+| **qwen3.5:4b** | 64% [49–79] | **77% [62–90]** | 68% [52–81] |
+| **Gemini 2.5 Flash** | 67% [50–83] | 69% [52–84] | 70% [53–86] |
+
+- **Guidance does not change what the models do.** Gemini got the
+  look-it-up nudge in 36 runs and acted on it once; 35 times it repeated
+  its question to the user. The 4B acted on 7 of 27. The promise check fired
+  once (acted, correct). Recovery notes: 12 in the 4B's runs, 9 followed by
+  a correct run.
+- **The 4B's −9 pp with guide is mostly sampling noise, not harm.** The
+  local runs set no seed, so at temperature 0.2 the same prompt diverges
+  (asst-v5-12 r0: identical messages, different third call). Of the 8 runs
+  the guide condition lost, 6 never saw a nudge or a note. Two did
+  (asst-v5-04: nudged after a write; asst-v5-25: re-answered a no-tool
+  question and changed a right answer). Read it as "no measurable effect
+  either way", and seed the local runs (base seed + run index) before
+  comparing small effects.
+- **The 4B beats Gemini on this set:** strong 77% vs 69% (+8 pp [−10,
+  +27], n.s.). Gemini scores 0/9 in every condition on five requests the
+  4B mostly gets, all the same failure: it asks the user for what is in a
+  note or file (v5-05 shopping list, v5-15 coffee prices, v5-18 fuel log,
+  v5-14 due dates) or guesses (v5-17: "rent is due 2026-11-10 + 30d").
+  Gemini wins the traps: two supplier meetings (v5-29 weak 3/3), no
+  device tool (v5-30 9/9 vs 0/9), no condominium file (v5-28).
+
+**Pooled v3 + v4 + v5 (90 blind requests; strong = the strong harness of
+each set, without guide):**
+
+| | weak harness | strong harness |
+|---|---|---|
+| **qwen3.5:4b** | 66% [57–75] | 74% [66–83] |
+| **Gemini 2.5 Flash** | 77% [69–85] | 79% [70–87] |
+
+- The harness adds **+8 pp to the 4B [+1, +15]** (better/worse/tie
+  16/9/65), the first harness effect here whose interval excludes 0;
+  Gemini +2 pp [−6, +10].
+- **4B weak − Gemini weak −11 pp [−23, +1]; 4B strong − Gemini strong
+  −4 pp [−15, +6]; 4B strong − Gemini weak −3 pp [−14, +9].** The harness
+  closes about two thirds of the gap.
+
+**Read for the thesis:** on 90 scoped assistant requests the models never
+tuned against, qwen3.5:4b with this harness lands within ~4 pp of Gemini
+2.5 Flash (n.s.), from ~11 pp behind with a bare loop. The two lose
+different requests: the 4B misses refusals and ambiguity (it acts when it
+should ask or say no), Gemini asks instead of looking. Prompt-level nudges
+did not move either model; what moved the 4B were facts and tools the
+harness computes (calendar, provenance check, word search).
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |
