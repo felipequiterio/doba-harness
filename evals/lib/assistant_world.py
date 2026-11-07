@@ -158,20 +158,53 @@ DATES_NOTE = ("For any date or time arithmetic (a date plus some days or weeks, 
 SEARCH_MODES = ("literal", "words")
 
 
+# Guidance (`registry(guide=True)`, 010 v5): results and errors that say what to
+# do next. v4: Gemini sent emails to names, read "`to` must be email
+# addresses" and gave up (asst-v4-11, 0/9); both models emailed the first of
+# two Anas (asst-v4-28).
+RECOVER = [
+    ("must be email addresses", "Look each address up with find_contact and use the email it returns."),
+    ("no event with id", "Find the event id with list_events (by date) or search_events."),
+    ("no note with id", "Find the note id with search_notes."),
+    ("no task with id", "Find the task id with list_tasks."),
+    ("no file", "See the files with list_files (e.g. folder docs)."),
+    ("date must be YYYY-MM-DD", "Use the date from the calendar in the request (YYYY-MM-DD)."),
+    ("time must be HH:MM", "Use 24h HH:MM, e.g. 09:00 or 18:30."),
+]
+
+
+def recover(error: str) -> Optional[str]:
+    return next((how for key, how in RECOVER if key in error), None)
+
+
+def contact_hint(found: Any) -> Optional[str]:
+    if isinstance(found, list) and len(found) > 1:
+        return (f"{len(found)} contacts match. If the request does not make clear which one, ask the "
+                "user before writing to any of them.")
+    return None
+
+
+NOT_LOOKUPS = {"now", "translate", "calc", "date_calc"}
+
+
 def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "literal",
-             dates: bool = False) -> ToolRegistry:
+             dates: bool = False, guide: bool = False) -> ToolRegistry:
     """The tools, bound to world `w`. `calculator`: add `calc` (harness.tools.calculator_tool).
     `dates`: add `date_calc` (harness.dates.date_tool).
     `search`: how search_notes / search_events match. "literal" (v1/v2/first v3 runs): the
     whole query must be a substring. "words": any content word matches, best matches first,
-    like a real search box (Gemini queried whole phrases and got nothing on v3)."""
+    like a real search box (Gemini queried whole phrases and got nothing on v3).
+    `guide`: errors say how to recover and find_contact flags several matches
+    (RECOVER, contact_hint). The registry gets `write_tools` / `lookup_tools`
+    (names) for harness.review."""
     if search not in SEARCH_MODES:
         raise ValueError(f"search must be one of {SEARCH_MODES}")
     words = search == "words"
     reg = ToolRegistry()
+    reg.write_tools, reg.lookup_tools = [], []
 
     def tool(name: str, desc: str, props: dict[str, Any], required: list[str], write: bool = False,
-             grounded: tuple[str, ...] = ()):
+             grounded: tuple[str, ...] = (), hint: Optional[Callable[[Any], Optional[str]]] = None):
         def deco(fn: Callable[..., Any]) -> Callable[..., Any]:
             def run(**kw: Any) -> Any:
                 out = fn(**kw)
@@ -179,7 +212,9 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
                     w["_writes"].append((name, kw))
                 return out
             reg.register(Tool(name, desc, {"type": "object", "properties": props, "required": required}, run,
-                              grounded=grounded))
+                              grounded=grounded, hint=hint if guide else None,
+                              recover=recover if guide else None))
+            (reg.write_tools if write else reg.lookup_tools if name not in NOT_LOOKUPS else []).append(name)
             return fn
         return deco
 
@@ -190,7 +225,7 @@ def registry(w: dict[str, Any], *, calculator: bool = False, search: str = "lite
         return dict(NOW)
 
     @tool("find_contact", "Find contacts whose name contains the text. Returns a list (may be empty).",
-          {"name": S}, ["name"])
+          {"name": S}, ["name"], hint=contact_hint)
     def find_contact(name):
         q = norm(name)
         return [c for c in w["contacts"] if q in norm(c["name"])]

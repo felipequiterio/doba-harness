@@ -42,7 +42,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional
 
-from harness import Reply, ScriptedModel, ToolCall, Trace, calendar_note
+from harness import Reply, ScriptedModel, ToolCall, Trace, calendar_note, did_what_it_said, looked_up
 from harness.program import ProgramConfig
 from harness.react import ReactConfig
 from harness.strategies import STRATEGIES as NUMERIC_STRATEGIES, solve_numeric
@@ -155,15 +155,18 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
                   max_rounds: int, react_max_tokens: int,
                   calendar: bool = False, calculator: bool = False,
                   weak: bool = False, search: str = "literal",
-                  dates: bool = False) -> tuple[dict[str, Any], str]:
+                  dates: bool = False, guide: bool = False) -> tuple[dict[str, Any], str]:
     """`weak`: the bare-loop baseline -- ReAct with no calendar, no calculator,
-    no provenance check and no empty-reply nudge (the "weak harness")."""
+    no provenance check and no empty-reply nudge (the "weak harness").
+    `guide`: errors and results that say what to do next (world.registry guide) and
+    answer review (harness.review: looked something up, did what it said)."""
     if weak:
         if strategy != "react":
             raise ValueError("the weak harness is ReAct only")
-        calendar = calculator = dates = False
+        calendar = calculator = dates = guide = False
     w = world.new_world(task.get("world_patch"))
-    reg = world.registry(w, calculator=calculator, search=search, dates=dates)
+    reg = world.registry(w, calculator=calculator, search=search, dates=dates, guide=guide)
+    review = [looked_up(reg.lookup_tools), did_what_it_said(reg.write_tools)] if guide else []
     tr = Trace()
     if calendar:     # harness.dates: resolved weekdays, no date arithmetic for the model
         notes = [calendar_note(date.fromisoformat(world.NOW["date"]), time=world.NOW["time"])]
@@ -175,7 +178,7 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
         notes.append(world.DATES_NOTE)
     res = solve_tools(model, task["request"], reg, strategy, plan=tcfg, max_rounds=max_rounds,
                       react_max_tokens=react_max_tokens, react_grounding=not weak,
-                      react_empty_nudges=0 if weak else 1, notes=notes, trace=tr)
+                      react_empty_nudges=0 if weak else 1, react_review=review, notes=notes, trace=tr)
     ok, failed = world.check(task, w, res.answer)
     n_calls = sum(1 for e in tr.events if e["kind"] == "tool")
     if res.plan is not None:
@@ -184,7 +187,8 @@ def run_assistant(model: Any, task: dict[str, Any], strategy: str, *, tcfg: Tool
         n_calls += len(res.think_plan.executed)
     rec = {"kind": task["kind"], "observe": task["observe"], "calendar": calendar, "calculator": calculator,
            "harness": "weak" if weak else "strong", "weak_harness": weak, "search": search,
-           "date_tool": dates,
+           "date_tool": dates, "guide": guide,
+           "review_nudges": [e["check"] for e in tr.events if e["kind"] == "review_nudge"],
            "status": res.status, "stages": res.stages,
            "fallback_used": res.fallback_used, "plan_status": res.plan.status if res.plan else None,
            "plan_repairs": res.plan.n_repairs if res.plan else None,
@@ -275,6 +279,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                          "provenance check or nudge)")
     ap.add_argument("--dates", choices=("on", "off"), default=None,
                     help="override assistant.dates (a `date_calc` tool in the assistant world)")
+    ap.add_argument("--guide", choices=("on", "off"), default=None,
+                    help="override assistant.guide (recovery hints in errors, answer review)")
     ap.add_argument("--search", choices=world.SEARCH_MODES, default=None,
                     help="override assistant.search (how search_notes / search_events match)")
     ap.add_argument("--split-by", default=None, metavar="FIELD[,FIELD]",
@@ -329,8 +335,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     weak = (args.harness or ac.get("harness") or "strong") == "weak"
     search = args.search or ac.get("search") or "literal"
     dates = bool(ac.get("dates", False)) if args.dates is None else args.dates == "on"
+    guide = bool(ac.get("guide", False)) if args.guide is None else args.guide == "on"
     if weak:
-        calendar = calculator = dates = False
+        calendar = calculator = dates = guide = False
         if any(s != "react" for s in strategies if "assistant" in suites):
             raise SystemExit("--harness weak runs the react strategy only")
     mcfg = cfg.get("model") or cfg["local_model"]
@@ -349,7 +356,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     total = sum(n_runs for suite, _ in jobs for s in strategies if s in SUITE_STRATEGIES[suite])
     print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
           f"= {total} runs · {'stub' if args.stub else mcfg['model_name']} "
-          f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'} search={search} dates={dates}")
+          f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'} search={search} dates={dates} guide={guide}")
     print(f"run dir: {run_dir}\n" + "-" * 78)
 
     records: list[dict[str, Any]] = []
@@ -375,7 +382,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                                                  max_rounds=int(ac.get("max_rounds", 10)),
                                                  react_max_tokens=int(ac.get("react_max_tokens", 2048)),
                                                  calendar=calendar, calculator=calculator, weak=weak,
-                                                 search=search, dates=dates)
+                                                 search=search, dates=dates, guide=guide)
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
                            "run_idx": run_idx, "model": "stub" if args.stub else mcfg["model_name"],
                            **({"dataset": asst_name} if suite == "assistant" else {}), **rec}

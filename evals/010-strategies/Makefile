@@ -8,13 +8,14 @@
 #   make v3        — third set: react 2x2 (calendar x calc) + plan, adaptive (540 runs)
 #   make big       — v3 with Gemini 2.5 Flash (OpenRouter): weak and strong harness; 4B weak
 #   make v4        — fourth set: date tool. 4B weak / strong / strong+dates, Gemini weak / strong / strong+dates
+#   make v5        — fifth set: guidance. 4B and Gemini: weak / strong+dates / strong+dates+guide
 #   make run       — both
 
 ROOT       := ..
 PY         := cd $(ROOT) && uv run python
 CONFIG     := $(abspath config.yaml)
 
-.PHONY: help smoke assistant respond heldout v3 big v4 astro run list-runs
+.PHONY: help smoke assistant respond heldout v3 big v4 v5 astro run list-runs
 
 help:
 	@awk 'BEGIN {FS = ":.*?##"} /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-11s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -56,6 +57,17 @@ v4: ## Fourth set (v4): the date tool, 4B and Gemini (270 local + 270 API runs).
 	$(V4B) --harness weak
 	$(V4B) --harness strong --dates off
 	$(V4B) --harness strong --dates on
+
+V5  := $(PY) -m lib.run_strategies --config $(abspath config_v5.yaml) --suites assistant --strategies react
+V5B := $(PY) -m lib.run_strategies --config $(abspath config_v5_big.yaml) --suites assistant --strategies react
+
+v5: ## Fifth set (v5): guidance (recovery hints, answer review), 4B and Gemini (270 local + 270 API runs).
+	$(V5) --harness weak
+	$(V5) --harness strong --guide off
+	$(V5) --harness strong --guide on
+	$(V5B) --harness weak
+	$(V5B) --harness strong --guide off
+	$(V5B) --harness strong --guide on
 
 astro: ## Astro suite: 38 problems × 4 strategies × N=3.
 	$(PY) -m lib.run_strategies --config $(CONFIG) --suites astro

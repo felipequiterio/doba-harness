@@ -106,6 +106,29 @@ def test_v4_golden_passes_grounded_and_doing_nothing_fails(task):
     test_heldout_golden_passes_grounded_and_doing_nothing_fails(task)
 
 
+
+# --- the fourth held-out set (v5): written blind to the v1-v4 results ---------
+
+V5 = json.loads(Path("datasets/assistant/v5-heldout.json").read_text())
+
+
+def test_v5_shape():
+    from collections import Counter
+    assert len(V5) == 30 and len({t["id"] for t in V5}) == 30
+    assert [t["id"] for t in V5] == [f"asst-v5-{i:02d}" for i in range(1, 31)]
+    assert Counter(t["kind"] for t in V5) == Counter(t["kind"] for t in V4)
+    assert sum(t["observe"] for t in V5) == sum(t["observe"] for t in V4) == 17
+    earlier = ({t["request"] for t in TASKS} | {t["request"] for t in HELDOUT} | {t["request"] for t in V3}
+               | {t["request"] for t in V4})
+    assert not {t["request"] for t in V5} & earlier
+    for t in V5:
+        assert t["expect"] and "golden" in t
+
+
+@pytest.mark.parametrize("task", V5, ids=[t["id"] for t in V5])
+def test_v5_golden_passes_grounded_and_doing_nothing_fails(task):
+    test_heldout_golden_passes_grounded_and_doing_nothing_fails(task)
+
 def test_move_event_keeps_the_duration_when_only_the_start_changes():
     # v4-04: "joga pra meia hora mais tarde" with only `start` shrank 09:00-10:00 to 09:30-10:00.
     w = W.new_world()

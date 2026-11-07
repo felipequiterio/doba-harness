@@ -1,0 +1,66 @@
+# Fifth set (v5): judges guidance (assistant.guide: errors that say how to recover,
+# find_contact flagging several matches, answer review in harness.review), made after
+# the v4 runs, on 30 more requests written blind to every earlier result.
+# Gemini 2.5 Flash (OpenRouter): weak, strong+dates without and with guide (`make v5`).
+model:                         # a big hosted model, for the weak/strong-harness reference
+  provider: "openrouter"
+  base_url: "https://openrouter.ai/api/v1"
+  model_name: "google/gemini-2.5-flash"   # the "frontier" of evals 001-004
+  api_key_env: "OPENROUTER_API_KEY"       # or, if unset, the key on one line in api_key_file
+  api_key_file: "~/.config/doba/openrouter_key"
+  max_tokens: 2048
+  extra_body:
+    reasoning: {enabled: false}  # thinking off, like the 4B everywhere in 010
+
+n_runs: 3
+temperature: 0.2
+default_tolerance_rel: 0.01
+seed: 1729
+strategies: [plan, react, plan_react, plan_think]
+
+astro:
+  # 009's best think-off setup: the model picks the cards (81%, 2 pp under
+  # oracle) and the inputs are extracted from the statement.
+  knowledge: select            # select | oracle | none
+  top_k: 5
+  extract: true
+  select_think: false
+  select_max_tokens: 1024
+  select_shortlist: 40
+
+program:                       # harness.program.ProgramConfig (plan stages)
+  max_steps: 32
+  max_repairs: 2
+  plan_max_tokens: 8192
+  repair_max_tokens: 4096
+  extract_max_tokens: 2048
+  extract_repairs: 1
+
+react:                         # harness.react.ReactConfig (astro ReAct stages)
+  max_rounds: 16
+  max_tokens: 2048
+
+assistant:
+  # This week and next week, one labelled line each (harness.dates).
+  calendar: true
+  # The `calc` tool: off (v3: no gain, wrong clock times).
+  calculator: false
+  # search_notes / search_events: "words" (any content word, best first). The first
+  # v3 runs used "literal" (whole-query substring), which made Gemini give up.
+  search: words
+  # `date_calc` tool + a note to use it for any date/time arithmetic (harness.dates).
+  dates: true
+  # Errors that say how to recover, several-match notes, answer review (harness.review).
+  guide: true
+  max_rounds: 10               # ReAct round cap (then one forced answer)
+  react_max_tokens: 2048
+  toolplan:                    # harness.toolplan.ToolPlanConfig
+    max_steps: 12
+    max_repairs: 2
+    plan_max_tokens: 4096
+    repair_max_tokens: 4096
+
+paths:
+  dataset: "../datasets/astrodynamics/v1.json"
+  assistant_dataset: "../datasets/assistant/v5-heldout.json"
+  runs_root: "results/v5-big"

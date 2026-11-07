@@ -25,6 +25,7 @@ from typing import Optional, Sequence
 
 from .agent import AgentResult, run_agent
 from .model import Model
+from .review import Check
 from .toolplan import ToolPlanConfig, ToolPlanResult, solve_toolplan, _short
 from .tools import ToolRegistry
 from .trace import Trace
@@ -96,9 +97,11 @@ def solve_tools(model: Model, request: str, registry: ToolRegistry, strategy: st
                 plan: Optional[ToolPlanConfig] = None, max_rounds: int = 10,
                 react_max_tokens: int = 2048, react_think: Optional[bool] = False,
                 react_grounding: bool = True, react_empty_nudges: int = 1,
+                react_review: Sequence[Check] = (),
                 notes: Sequence[str] = (), trace: Optional[Trace] = None) -> ToolStrategyResult:
     """`react_grounding` / `react_empty_nudges`: run_agent's provenance check
-    and empty-reply nudge (off for a bare "weak harness" baseline)."""
+    and empty-reply nudge (off for a bare "weak harness" baseline).
+    `react_review`: answer checks for run_agent (harness.review)."""
     if strategy not in STRATEGIES:
         raise ValueError(f"unknown strategy {strategy!r}; one of {STRATEGIES}")
     pcfg = plan or ToolPlanConfig()
@@ -116,7 +119,7 @@ def solve_tools(model: Model, request: str, registry: ToolRegistry, strategy: st
                                          {"role": "user", "content": user}],
                        max_rounds=max_rounds, max_tokens=react_max_tokens, think=react_think,
                        temperature=pcfg.temperature, stop_tools=(), empty_nudges=react_empty_nudges,
-                       grounding=react_grounding, trace=trace)
+                       grounding=react_grounding, review=react_review, trace=trace)
         out.agent = ag
         out.answer = ag.content or None
         out.status = {"answered": "ok"}.get(ag.stopped_reason, ag.stopped_reason)

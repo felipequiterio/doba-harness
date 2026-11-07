@@ -86,7 +86,7 @@ _TOKEN = _re.compile(r"""\s*(?:
   | (?P<clock>\d{1,2}:\d{2})                      # 18:40
   | (?P<dur>\d+(?:\.\d+)?\s*(?:weeks?|w|semanas?|days?|d|dias?|hours?|h|horas?|minutes?|mins?|minutos?|m)\b)
   | (?P<num>\d+(?:\.\d+)?)
-  | (?P<op>[-+()])
+  | (?P<op>[-+*/()])
 )""", _re.X | _re.I)
 
 _UNIT_MIN = {"w": 7 * 1440, "d": 1440, "h": 60, "m": 1}
@@ -108,8 +108,11 @@ def _tokens(expr: str) -> list[tuple[str, str]]:
     while pos < len(s):
         m = _TOKEN.match(s, pos)
         if not m or m.end() == pos:
-            raise DateCalcError(f"cannot read {s[pos:pos + 12]!r}: use YYYY-MM-DD dates, HH:MM times, "
-                                "durations like 14d, 2w, 1h35, 90min, and + - ( )")
+            rest = s[pos:pos + 12]
+            hint = (" Units like km, R$ or %: write plain numbers." if _re.match(r"\s*[a-zA-Z$%]", rest)
+                    and not _re.match(r"\s*\d", rest) else "")
+            raise DateCalcError(f"cannot read {rest!r}: use YYYY-MM-DD dates, HH:MM times, durations "
+                                f"like 14d, 2w, 1h35, 90min, plain numbers, and + - * / ( ).{hint}")
         kind = m.lastgroup
         out.append((kind, m.group(kind).strip()))
         pos = m.end()
@@ -140,6 +143,8 @@ def _atom(kind: str, text: str) -> _V:
 
 
 def _combine(a: _V, op: str, b: _V) -> _V:
+    if op in "*/":
+        return _scale(a, op, b)
     k = (a.kind, b.kind)
     sign = 1 if op == "+" else -1
     if k in (("date", "days"), ("date", "num")):
@@ -160,14 +165,35 @@ def _combine(a: _V, op: str, b: _V) -> _V:
         return _V(a.kind, a.v + sign * b.v)
     if k in (("days", "num"), ("num", "days")):
         return _V("days", a.v + sign * b.v)
+    hint = ""
+    if "date" in k and ("dur" in k or "clock" in k):
+        # 010 v4: "2026-11-13 + 30min" for back-to-back meetings on a date.
+        hint = (" A date has no time of day: keep the date, and do the time part on clock "
+                "times (e.g. 09:00 + 30min).")
     raise DateCalcError(f"cannot {'add' if op == '+' else 'subtract'} a {b.kind} "
-                        f"{'to' if op == '+' else 'from'} a {a.kind}")
+                        f"{'to' if op == '+' else 'from'} a {a.kind}.{hint}")
+
+
+def _scale(a: _V, op: str, b: _V) -> _V:
+    """* and /: numbers, and a duration or a day count scaled by a number."""
+    k = (a.kind, b.kind)
+    if op == "/" and float(b.v) == 0:
+        raise DateCalcError("division by zero")
+    if k == ("num", "num"):
+        return _V("num", a.v * b.v if op == "*" else a.v / b.v)
+    if a.kind in ("dur", "days") and b.kind == "num":
+        return _V(a.kind, a.v * b.v if op == "*" else a.v / b.v)
+    if k in (("num", "dur"), ("num", "days")) and op == "*":
+        return _V(b.kind, a.v * b.v)
+    if k in (("dur", "dur"), ("days", "days")) and op == "/":
+        return _V("num", a.v / b.v)
+    raise DateCalcError(f"cannot {'multiply' if op == '*' else 'divide'} a {a.kind} by a {b.kind}")
 
 
 def _eval(toks: list[tuple[str, str]]) -> _V:
     pos = 0
 
-    def term() -> _V:
+    def atom() -> _V:
         nonlocal pos
         if pos >= len(toks):
             raise DateCalcError("expression ends too early")
@@ -183,14 +209,19 @@ def _eval(toks: list[tuple[str, str]]) -> _V:
             raise DateCalcError(f"unexpected {text!r}")
         return _atom(kind, text)
 
-    def expr() -> _V:
-        nonlocal pos
-        v = term()
-        while pos < len(toks) and toks[pos][0] == "op" and toks[pos][1] in "+-":
-            op = toks[pos][1]
-            pos += 1
-            v = _combine(v, op, term())
-        return v
+    def binary(sub, ops: str):
+        def level() -> _V:
+            nonlocal pos
+            v = sub()
+            while pos < len(toks) and toks[pos][0] == "op" and toks[pos][1] in ops:
+                op = toks[pos][1]
+                pos += 1
+                v = _combine(v, op, sub())
+            return v
+        return level
+
+    term = binary(atom, "*/")
+    expr = binary(term, "+-")
 
     v = expr()
     if pos != len(toks):
@@ -221,13 +252,14 @@ def date_calc(expr: str) -> str:
         n = v.v
         weeks = f" ({n / 7:g} week{'' if abs(n) == 7 else 's'})" if n and n % 7 == 0 else ""
         return f"{n:g} day{'' if abs(n) == 1 else 's'}" + weeks
-    return f"{v.v:g}"
+    return f"{round(v.v, 6):g}"
 
 
 DATE_CALC_DESC = ("Date and time arithmetic: evaluate ONE expression. Dates YYYY-MM-DD, clock times HH:MM, "
-                  "durations like 14d, 2w, 1h35, 90min; + - and parentheses. Examples: "
+                  "durations like 14d, 2w, 1h35, 90min, plain numbers; + - * / and parentheses. Examples: "
                   "'2026-11-18 + 2w' -> a date; '2026-12-04 - 2026-11-10' -> days between; "
-                  "'18:40 + 1h35' -> a clock time; '(10:30 - 09:00) + (16:15 - 14:00)' -> total duration. "
+                  "'18:40 + 1h35' -> a clock time; '(10:30 - 09:00) + (16:15 - 14:00)' -> total duration; "
+                  "'09:00 + 3 * 30min' -> a clock time; '360 / 12 * 6.29' -> a number. "
                   "Use it instead of computing dates, days, times or hours yourself.")
 
 

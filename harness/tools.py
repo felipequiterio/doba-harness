@@ -32,6 +32,10 @@ class Tool:
     parameters: dict[str, Any]          # JSON schema, type "object"
     fn: Callable[..., Any]
     grounded: tuple[str, ...] = ()      # args whose values must come from the request or a tool result
+    # Guidance (010 v4): a note appended to the model's view of a result or an
+    # error, saying what to do next; the value itself is unchanged.
+    hint: Optional[Callable[[Any], Optional[str]]] = None       # successful value -> note
+    recover: Optional[Callable[[str], Optional[str]]] = None    # error message -> how to recover
 
     def spec(self) -> dict[str, Any]:
         """Native tool spec (Ollama / OpenAI function-calling shape)."""
@@ -46,6 +50,7 @@ class ToolResult:
     ok: bool
     value: Any = None
     error: Optional[str] = None
+    note: Optional[str] = None          # Tool.hint / Tool.recover, shown to the model only
 
     def to_message(self) -> dict[str, Any]:
         """The `tool` message fed back to the model."""
@@ -55,6 +60,8 @@ class ToolResult:
                     else v if isinstance(v, str) else json.dumps(v, default=str))
         else:
             text = f"ERROR: {self.error}"
+        if self.note:
+            text += f"\nNOTE: {self.note}"
         return {"role": "tool", "tool_name": self.name, "content": text}
 
 
@@ -114,6 +121,18 @@ class ToolRegistry:
         tool = self.tools.get(name)
         if tool is None:
             return ToolResult(name, False, error=f"unknown tool `{name}`; available: {', '.join(self.tools) or 'none'}")
+        r = self._call(tool, args, grounding)
+        try:
+            if r.ok and tool.hint is not None:
+                r.note = tool.hint(r.value)
+            elif not r.ok and tool.recover is not None:
+                r.note = tool.recover(r.error or "")
+        except Exception:      # a broken hint never breaks the call
+            r.note = None
+        return r
+
+    def _call(self, tool: Tool, args: Any, grounding: Optional[Grounding]) -> ToolResult:
+        name = tool.name
         errs = check_args(tool.parameters, args)
         if errs:
             return ToolResult(name, False, error="; ".join(errs))

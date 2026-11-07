@@ -15,16 +15,20 @@ that loop, with the eval lessons built in:
 - an empty reply (no text, no tool call) is not an answer: the model is
   nudged once to continue;
 - a tool's `grounded` arguments must hold values the model was given (the
-  messages or an earlier result), so an invented email address is refused.
+  messages or an earlier result), so an invented email address is refused;
+- `review` checks (harness.review) look at a final answer before it is
+  accepted: answered without looking anything up, or announced an action it
+  never took. Each fires at most once, as a nudge.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Optional, Sequence
 
 from .grounding import Grounding
 from .model import Model
+from .review import Check, ReviewState, first_nudge
 from .tools import ToolRegistry, ToolResult
 from .trace import Trace
 
@@ -52,14 +56,18 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
               max_rounds: int = 8, max_tokens: int = 2048, think: Optional[bool] = False,
               temperature: float = 0.2, stop_tools: Iterable[str] = (),
               empty_nudges: int = 1, grounding: bool = True,
+              review: Sequence[Check] = (),
               trace: Optional[Trace] = None) -> AgentResult:
     """`empty_nudges`: how many times an empty reply (no text, no tool call)
     is answered with a nudge to continue instead of ending the loop.
     `grounding`: check tools' `grounded` args against the messages and the
-    tool results so far (harness.grounding)."""
+    tool results so far (harness.grounding).
+    `review`: checks on a final answer (harness.review); one that fires sends
+    its nudge back and the loop goes on (each at most once)."""
     trace = trace or Trace()
     stop = set(stop_tools)
     nudges = 0
+    fired: set[str] = set()
     ground = (Grounding.from_texts(str(m.get("content") or "") for m in messages if m.get("role") != "assistant")
               if grounding else None)
     msgs = [dict(m) for m in messages]
@@ -86,6 +94,13 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
                 trace.event("empty_reply_nudge")
                 msgs.append({"role": "user", "content": EMPTY_NUDGE})
                 continue
+            if review and (reply.content or "").strip() and not reply.truncated:
+                hit = first_nudge(review, ReviewState(reply.content, results), fired)
+                if hit:
+                    fired.add(hit[0])
+                    trace.event("review_nudge", check=hit[0])
+                    msgs.append({"role": "user", "content": hit[1]})
+                    continue
             return AgentResult(reply.content, "truncated" if reply.truncated else "answered",
                                msgs, results, trace)
         for c in reply.tool_calls:

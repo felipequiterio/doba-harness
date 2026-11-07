@@ -74,3 +74,36 @@ def test_date_tool_is_offered_with_a_note_and_dropped_by_the_weak_harness():
     rec, _ = R.run_assistant(m, task, "react", tcfg=ToolPlanConfig(), max_rounds=2, react_max_tokens=64,
                              dates=True, weak=True)
     assert rec["date_tool"] is False and "date_calc" not in [t["function"]["name"] for t in m.calls[0]["tools"]]
+
+
+V4 = {t["id"]: t for t in json.loads(Path("datasets/assistant/v4-heldout.json").read_text())}
+
+
+def test_guide_sends_a_promise_back_and_the_email_goes_out():
+    task = V4["asst-v4-09"]       # Carla's phone is from SP -> email her
+    m = ScriptedModel([
+        Reply(content="", tool_calls=[ToolCall("find_contact", {"name": "Carla"})]),
+        "O telefone dela é +55 11, de São Paulo. Vou enviar o email perguntando.",
+        Reply(content="", tool_calls=[ToolCall("send_email", {
+            "to": "carla.mendes@example.com", "subject": "Revisão do DOBA",
+            "body": "Você vem pro Rio para a revisão do DOBA amanhã ou entra online?"})]),
+        "Enviei o email para a Carla."])
+    rec, _ = R.run_assistant(m, task, "react", tcfg=ToolPlanConfig(), max_rounds=6, react_max_tokens=256,
+                             calendar=True, dates=True, search="words", guide=True)
+    assert rec["answer_correct"], rec["failed_checks"]
+    assert rec["guide"] is True and rec["review_nudges"] == ["did_what_it_said"]
+
+
+def test_guide_errors_say_how_to_recover_and_weak_drops_guide():
+    task = V4["asst-v4-11"]
+    # As Gemini did: list tomorrow's events, then email the attendee names.
+    m = ScriptedModel([Reply(content="", tool_calls=[ToolCall("list_events", {"date": "2026-11-11"})]),
+                       Reply(content="", tool_calls=[ToolCall("send_email", {"to": "Ana Souza", "subject": "s",
+                                                                             "body": "b"})]), "Não deu."])
+    R.run_assistant(m, task, "react", tcfg=ToolPlanConfig(), max_rounds=4, react_max_tokens=64,
+                    calendar=True, search="words", guide=True)
+    assert "NOTE: Look each address up with find_contact" in m.calls[2]["messages"][-1]["content"]
+    m = ScriptedModel(["x"])
+    rec, _ = R.run_assistant(m, task, "react", tcfg=ToolPlanConfig(), max_rounds=2, react_max_tokens=64,
+                             guide=True, weak=True)
+    assert rec["guide"] is False and rec["review_nudges"] == []
