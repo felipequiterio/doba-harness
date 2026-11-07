@@ -44,6 +44,10 @@ def atoms(v: Any) -> list[str]:
     return [str(v)]
 
 
+def _alnum(s: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", s.lower())
+
+
 @dataclass
 class Grounding:
     """What the model has been given so far, in this run."""
@@ -58,7 +62,12 @@ class Grounding:
 
     def seen(self, atom: str) -> bool:
         a = atom.lower()
-        return any(a in s.lower() for s in self.sources)
+        if any(a in s.lower() for s in self.sources):
+            return True
+        # Punctuation the tool's format adds is not invented: the user typed
+        # "W5442520" and the tool wants "#W5442520" (eval 011, tau-bench).
+        k = _alnum(a)
+        return len(k) >= 4 and any(k in _alnum(s) for s in self.sources)
 
     def check(self, grounded: Iterable[str], args: Mapping[str, Any]) -> Optional[str]:
         """None if every grounded value was seen, else an error for the model."""

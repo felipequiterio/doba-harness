@@ -65,3 +65,10 @@ def test_register_rejects_duplicates_and_non_object_schemas():
         reg.register(calculator_tool())
     with pytest.raises(ValueError):
         reg.register(Tool("t", "d", {"type": "string"}, lambda: None))
+
+
+def test_grounding_ignores_punctuation_a_tool_format_adds():
+    from harness.grounding import Grounding
+    g = Grounding.from_texts(["my order is W5442520, thanks"])
+    assert g.check(("order_id",), {"order_id": "#W5442520"}) is None
+    assert g.check(("order_id",), {"order_id": "#W5442521"}) is not None

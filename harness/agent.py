@@ -66,7 +66,7 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
               temperature: float = 0.2, stop_tools: Iterable[str] = (),
               empty_nudges: int = 1, grounding: bool = True,
               review: Sequence[Check] = (), text_calls: bool = False,
-              ambiguity: Optional[AmbiguityGate] = None,
+              ambiguity: Optional[AmbiguityGate] = None, gates: Sequence[Any] = (),
               trace: Optional[Trace] = None) -> AgentResult:
     """`empty_nudges`: how many times an empty reply (no text, no tool call)
     is answered with a nudge to continue instead of ending the loop.
@@ -75,7 +75,9 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
     `review`: checks on a final answer (harness.review); one that fires sends
     its nudge back and the loop goes on (each at most once).
     `text_calls`: run a tool call written in the reply's text (harness.textcalls).
-    `ambiguity`: refuse writes that pick one of several matches (harness.ambiguity)."""
+    `ambiguity`: refuse writes that pick one of several matches (harness.ambiguity).
+    `gates`: more gates of the same shape (`check(tool, args) -> error or None`,
+    `observe(tool, args, ok, value)`), e.g. harness.confirm.ConfirmGate."""
     trace = trace or Trace()
     stop = set(stop_tools)
     nudges = 0
@@ -122,15 +124,21 @@ def run_agent(model: Model, registry: ToolRegistry, messages: list[dict[str, Any
                                msgs, results, trace)
         for c in reply.tool_calls:
             tool = registry.tools.get(c.name)
-            err = (ambiguity.check(tool, c.arguments)
-                   if ambiguity is not None and tool is not None and isinstance(c.arguments, dict) else None)
+            active = [g for g in ([ambiguity] if ambiguity is not None else []) + list(gates)
+                      if tool is not None and isinstance(c.arguments, dict)]
+            err, kind = None, None
+            for g in active:
+                err = g.check(tool, c.arguments)
+                if err:
+                    kind = "ambiguity_block" if g is ambiguity else "gate_block"
+                    break
             if err:
-                trace.event("ambiguity_block", name=c.name)
+                trace.event(kind, name=c.name, gate=type(g).__name__)
                 r = ToolResult(c.name, False, error=err)
             else:
                 r = registry.call(c.name, c.arguments, grounding=ground)
-            if ambiguity is not None and tool is not None and isinstance(c.arguments, dict):
-                ambiguity.observe(tool, c.arguments, r.ok, r.value)
+            for g in active:
+                g.observe(tool, c.arguments, r.ok, r.value)
             results.append(r)
             trace.event("tool", name=c.name, ok=r.ok, error=r.error)
             msgs.append(r.to_message())
