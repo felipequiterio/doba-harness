@@ -304,6 +304,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--sampling-seed", default=None, metavar="N|off",
                     help="override sampling_seed: run r of every task is sampled with seed N + r, so "
                          "conditions are paired on the model's randomness; off = unseeded")
+    ap.add_argument("--model", default=None, help="override the model section's model_name (e.g. another Ollama model)")
     ap.add_argument("--runs-root", default=None, help="override paths.runs_root (where the run dir goes)")
     ap.add_argument("--split-by", default=None, metavar="FIELD[,FIELD]",
                     help="with --summarize: a record whose FIELD is true gets `+FIELD` on its condition")
@@ -367,6 +368,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         if any(s != "react" for s in strategies if "assistant" in suites):
             raise SystemExit("--harness weak runs the react strategy only")
     mcfg = cfg.get("model") or cfg["local_model"]
+    if args.model:
+        mcfg = {**mcfg, "model_name": args.model}
     asst_name = Path(cfg["paths"]["assistant_dataset"]).name if "assistant" in suites else None
     tcfg = ToolPlanConfig(**(ac.get("toolplan") or {}), temperature=temperature)
     model = None if args.stub else harness_bridge.model_from_cfg(mcfg)

@@ -599,6 +599,42 @@ Per correct answer the local 4B costs about 1/50 of Gemini, and no data
 leaves the machine. Gemini is about 1 s faster per request and needs fewer
 calls; the 4B reads more input because it looks things up more.
 
+### A second small model (llama3.1:8b, v3 + v4 + v5)
+
+Does the harness help other small models? Five candidates with Ollama's
+`tools` capability, smoked on 12 v3 requests (strong harness, seeded):
+qwen3.5:4b 10/12, llama3.1:8b 2/12, llama3.2:3b 1/12, granite3.3:8b 0/12
+(its template leaks control tokens; it never calls a tool), phi4-mini 0/4
+(its template does not parse tool calls; it writes the JSON as text). Only
+llama3.1:8b was worth a full run: 90 requests x 3, seeded, word search, no
+date tool (`--model llama3.1:8b`, `results/llama8b/`).
+
+| llama3.1:8b | correct [95% CI] | paired |
+|---|---|---|
+| weak | 22% [14–31] | – |
+| strong | 20% [13–28] | strong − weak −2 pp [−9, +4] |
+| strong + guide | 22% [14–31] | guide − strong +2 pp [−2, +7] |
+
+(qwen3.5:4b on the same 90, seeded: weak 65%, strong 73%.)
+
+- **The harness does nothing for llama3.1:8b, because it fails before
+  the harness can help.** It announces a plan and stops ("To answer the
+  question, we need to:"), invents ids (`read_note("12345")`), and
+  misreads requests (`get_weather("Euro")`). It gets 0/27 on chain and
+  0/27 on loop requests in every condition.
+- **It often writes the tool call as text** (`{"name": "get_weather",
+  "parameters": {...}}` in the answer) and Ollama does not parse it:
+  50/270 runs weak, 81 strong, 88 with guide. The calendar note makes this
+  worse. With it, 43 strong runs end with no tool call at all; weak has 1.
+- The look-it-up nudge fired in 132 of 270 guide runs; 29 of those ended
+  correct. The model mostly answers again with another plan in text.
+
+For the thesis, the harness multiplies a model's ability to drive tools;
+it does not supply that ability. "Small model + strong harness" needs a
+small model that can already call tools reliably. Of the five tried, only
+qwen3.5:4b does. A harness piece that would reach the others is parsing a
+tool call written as text and running it; it is not built yet.
+
 ### astro (38 problems)
 
 | strategy | correct [95% CI] | fallback runs | median tokens | median model s |
