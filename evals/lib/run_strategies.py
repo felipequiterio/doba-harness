@@ -259,6 +259,13 @@ def _summarize(records: list[dict[str, Any]]) -> str:
 
 # --- main ----------------------------------------------------------------------
 
+def run_seed(base: Optional[int], run_idx: int) -> Optional[int]:
+    """The sampling seed of run `run_idx`: base + run_idx, the same for every task
+    and condition, so run r of condition A and run r of condition B start from the
+    same randomness. None (unseeded) when base is None."""
+    return None if base is None else base + run_idx
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Eval 010 — ReAct vs plan-and-execute vs both.")
     ap.add_argument("--config", default=None)
@@ -283,6 +290,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                     help="override assistant.guide (recovery hints in errors, answer review)")
     ap.add_argument("--search", choices=world.SEARCH_MODES, default=None,
                     help="override assistant.search (how search_notes / search_events match)")
+    ap.add_argument("--sampling-seed", default=None, metavar="N|off",
+                    help="override sampling_seed: run r of every task is sampled with seed N + r, so "
+                         "conditions are paired on the model's randomness; off = unseeded")
     ap.add_argument("--split-by", default=None, metavar="FIELD[,FIELD]",
                     help="with --summarize: a record whose FIELD is true gets `+FIELD` on its condition")
     args = ap.parse_args(argv)
@@ -309,6 +319,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     wanted = {p.strip() for p in args.problems.split(",")} if args.problems else None
     n_runs = args.n_runs if args.n_runs is not None else int(cfg.get("n_runs", 3))
     temperature = float(cfg.get("temperature", 0.2))
+    sseed = cfg.get("sampling_seed") if args.sampling_seed is None else args.sampling_seed
+    sampling_seed = None if sseed in (None, "off", "none") else int(sseed)
 
     astro_all = runlib._load_dataset(cfg) if "astro" in suites else []
     astro = [p for p in astro_all if p.get("oracle_cards") and (wanted is None or p["id"] in wanted)]
@@ -356,7 +368,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     total = sum(n_runs for suite, _ in jobs for s in strategies if s in SUITE_STRATEGIES[suite])
     print(f"eval 010 — strategies {strategies} · {len(astro)} astro + {len(asst)} assistant × N={n_runs} "
           f"= {total} runs · {'stub' if args.stub else mcfg['model_name']} "
-          f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'} search={search} dates={dates} guide={guide}")
+          f"· calendar={calendar} calculator={calculator} harness={'weak' if weak else 'strong'} search={search} dates={dates} guide={guide} "
+          f"sampling_seed={sampling_seed}")
     print(f"run dir: {run_dir}\n" + "-" * 78)
 
     records: list[dict[str, Any]] = []
@@ -370,6 +383,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                 cond = f"{suite}_{strategy}"
                 for run_idx in range(n_runs):
                     cell += 1
+                    seed = run_seed(sampling_seed, run_idx)
+                    if model is not None:
+                        model.seed = seed
                     if suite == "astro":
                         m = astro_stub(item) if args.stub else model
                         tol = item.get("tolerance_rel", cfg.get("default_tolerance_rel", 0.01))
@@ -384,7 +400,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                                                  calendar=calendar, calculator=calculator, weak=weak,
                                                  search=search, dates=dates, guide=guide)
                     rec = {"id": item["id"], "suite": suite, "strategy": strategy, "condition": cond,
-                           "run_idx": run_idx, "model": "stub" if args.stub else mcfg["model_name"],
+                           "run_idx": run_idx, "sampling_seed": seed,
+                           "model": "stub" if args.stub else mcfg["model_name"],
                            **({"dataset": asst_name} if suite == "assistant" else {}), **rec}
                     fh.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
                     fh.flush()

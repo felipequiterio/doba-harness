@@ -16,6 +16,9 @@ n_runs: 3
 temperature: 0.2
 default_tolerance_rel: 0.01
 seed: 1729
+# Ollama / provider sampling seed: run r of every task and condition uses sampling_seed + r,
+# so conditions are paired on the randomness. Runs before 2026-11-07 were unseeded.
+sampling_seed: 1000
 strategies: [plan, react, plan_react, plan_think]
 
 astro:

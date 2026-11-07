@@ -71,6 +71,16 @@ reused, never re-run.
 problem-level CIs, how often the fallback fired, tokens, model time and
 calls, the assistant split by `observe`, and paired comparisons.
 
+**Seeded runs (from 2026-11-07).** `sampling_seed` in the config (1000)
+seeds the model: run r of every task and condition samples with seed
+1000 + r (`--sampling-seed N|off` overrides it), recorded per run as
+`sampling_seed`. Run r of two conditions then starts from the same
+randomness and diverges where the harness changes the prompt or a tool
+result, so a paired difference is less sampling noise. Ollama puts it in
+`options.seed`; OpenRouter gets `seed`, which providers honour on a
+best-effort basis. Every result in this README so far (through v5) was
+unseeded.
+
 ## Results (qwen3.5:4b, think off, N=3, 2026-11-06)
 
 Wall time: assistant 24 min (360 runs) + 9 min (the 180 `plan_respond` /
@@ -499,8 +509,8 @@ the world and the earlier datasets (no results, no READMEs), same kind mix
   the guide condition lost, 6 never saw a nudge or a note. Two did
   (asst-v5-04: nudged after a write; asst-v5-25: re-answered a no-tool
   question and changed a right answer). Read it as "no measurable effect
-  either way", and seed the local runs (base seed + run index) before
-  comparing small effects.
+  either way". Runs are now seeded (base seed + run index, see Run) so
+  small effects can be compared on paired randomness.
 - **The 4B beats Gemini on this set:** strong 77% vs 69% (+8 pp [−10,
   +27], n.s.). Gemini scores 0/9 in every condition on five requests the
   4B mostly gets, all the same failure: it asks the user for what is in a

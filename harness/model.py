@@ -77,8 +77,12 @@ def _http_post(url: str, body: dict[str, Any], timeout: float) -> dict[str, Any]
 class OllamaModel:
     """Ollama /api/chat, non-streaming.
 
-    `options` go to Ollama as-is (num_ctx, num_gpu, seed, ...). Per-call
+    `options` go to Ollama as-is (num_ctx, num_gpu, ...). Per-call
     `max_tokens` / `temperature` override `num_predict` / `temperature` there.
+    `seed`, when set, goes in as options["seed"]: with the same seed and the
+    same prompt, sampling on one machine normally draws the same tokens, so two
+    conditions run with one seed differ mostly where their prompts or tool
+    results differ.
     `num_ctx` is read from `options` so callers can compare each call's
     context against it: Ollama does not fail when a prompt exceeds num_ctx,
     it silently drops the start of the prompt.
@@ -92,6 +96,7 @@ class OllamaModel:
         base = base_url.rstrip("/")
         self.base_url = base[:-3] if base.endswith("/v1") else base
         self.options = dict(options or {})
+        self.seed: Optional[int] = None
         self.keep_alive = keep_alive
         self.timeout_s = timeout_s
         self.default_max_tokens = default_max_tokens
@@ -110,6 +115,8 @@ class OllamaModel:
         options["num_predict"] = max_tokens or options.get("num_predict") or self.default_max_tokens
         if temperature is not None:
             options["temperature"] = temperature
+        if self.seed is not None:
+            options["seed"] = int(self.seed)
         body: dict[str, Any] = {"model": self.name, "messages": messages, "stream": False,
                                 "options": options}
         if self.keep_alive is not None:
@@ -172,7 +179,8 @@ class OpenAIModel:
     response_format. `extra_body` is merged into every request (e.g.
     OpenRouter's `reasoning` settings). The API key is read from the
     environment variable `api_key_env`, or else from the file `api_key_file`
-    (one line), at construction; it is never logged.
+    (one line), at construction; it is never logged. `seed`, when set, is sent
+    as the request's `seed` (providers honour it on a best-effort basis).
     Rate limits and 5xx errors are retried with backoff.
     """
 
@@ -185,6 +193,7 @@ class OpenAIModel:
         self.name = name
         self.base_url = base_url.rstrip("/")
         self.extra_body = dict(extra_body or {})
+        self.seed: Optional[int] = None
         self.timeout_s = timeout_s
         self.default_max_tokens = default_max_tokens
         self.retries = retries
@@ -243,6 +252,8 @@ class OpenAIModel:
                                 "max_tokens": max_tokens or self.default_max_tokens, **self.extra_body}
         if temperature is not None:
             body["temperature"] = temperature
+        if self.seed is not None:
+            body["seed"] = int(self.seed)
         if tools:
             body["tools"] = tools
         if format is not None:

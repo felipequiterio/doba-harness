@@ -93,3 +93,12 @@ def test_key_from_env_or_file(tmp_path, monkeypatch):
     f = tmp_path / "key"
     f.write_text("sk-test\n")
     OpenAIModel("big", base_url="u", api_key_env="DOBA_TEST_KEY", api_key_file=str(f))   # no error
+
+
+def test_seed_is_sent_only_when_set():
+    t, sent = fake([text_reply("ok")])
+    m = OpenAIModel("g", base_url="http://x/v1", transport=t)
+    assert "seed" not in m.request_body([{"role": "user", "content": "hi"}])
+    m.seed = 1002
+    m.chat([{"role": "user", "content": "hi"}])
+    assert sent[0][1]["seed"] == 1002

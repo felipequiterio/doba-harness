@@ -53,3 +53,11 @@ def test_scripted_model_replays_and_records():
     assert m.chat([{}, {}]).content == "n=2"
     assert m.chat([{}]).content == "n=1"              # last entry repeats
     assert m.calls[1]["think"] is True
+
+
+def test_seed_goes_into_options_and_overrides_a_configured_one():
+    m = OllamaModel("m", options={"num_ctx": 8192, "seed": 5})
+    assert m.request_body([])["options"]["seed"] == 5          # unset: options as given
+    m.seed = 1001
+    assert m.request_body([])["options"]["seed"] == 1001
+    assert m.options["seed"] == 5                              # the stored options are not mutated
