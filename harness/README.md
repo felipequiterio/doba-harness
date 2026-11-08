@@ -25,6 +25,7 @@ It gets ported to TypeScript once it is stable.
 | `review.py` | Answer review: `looked_up(lookup_tools)` (answered without looking anything up) and `did_what_it_said(write_tools)` ("vou enviar…" with no write). The first check that fires is sent back as a nudge; each fires at most once. |
 | `textcalls.py` | `parse_text_calls(text, tool_names)`: tool calls a model wrote as text (`{"name": T, "parameters": ...}`, OpenAI or flat `{"type": T, ...}` shapes), recovered as `ToolCall`s; `run_agent(text_calls=True)` runs them. Calls to invented tools in the exact call shape are kept so the registry can say "unknown tool". |
 | `ambiguity.py` | `AmbiguityGate(request)`: `run_agent(ambiguity=...)` refuses a write whose `Tool.targets` value is one of several `Tool.candidates` matches the request does not tell apart (by a word, a date or weekday, or a plural), and lists the matches so the model asks. v6: right on the ask cases, too strict where another tool result settles the match. |
+| `confirm.py` | `ConfirmGate(is_write)`: a gate for `run_agent(gates=[...])` that refuses a write unless the user's latest message is a yes (`is_yes`); the caller feeds it the user's messages (`user_said`). A yes covers the writes of the agent turn after it. Eval 011 (τ-bench): no write before a yes, at no cost to pass^1; v1 (one yes, one write) cost 4–8 pp. |
 | `trace.py` | Per call: tokens, latency, why it stopped, and context used vs `num_ctx`. Per run: events (rejected plans, repairs). |
 
 ```python

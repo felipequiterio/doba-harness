@@ -14,7 +14,7 @@
 - `toolplan`   — plan-and-execute over tools (references, validation, repair without repeats).
 - `toolstrategies` — tool requests: plan | react | plan→react | plan→think.
 - `ambiguity`  — refuse a write that picks one of several matches the request does not tell apart.
-- `confirm`    — refuse a write until the user said yes to it (one yes, one write).
+- `confirm`    — refuse a write until the user's latest message is a yes.
 - `textcalls`  — tool calls a model wrote as text, recovered as structured calls.
 - `dates`      — a resolved calendar for the prompt (no weekday arithmetic).
 - `trace`      — per-call tokens/latency/context and harness events.

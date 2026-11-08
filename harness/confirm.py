@@ -6,7 +6,15 @@ database) ask the model to list the action and wait for a yes. A small
 model reads that rule in a long policy and still acts first. The lesson of
 eval 010 is that a rule enforced at the tool beats the same rule in the
 prompt, so this gate refuses a write unless the user's latest message is a
-yes, and each yes covers one write.
+yes. The yes covers the writes of the agent turn that follows it (the user
+confirms the actions the agent listed: "Yes, cancel both"), and lapses with
+the next user message unless that one is a yes too.
+
+v1 (eval 011, first run) let one yes cover one write. Half its refusals
+came right after a yes: the second of two confirmed cancellations, or a
+retry after the first write failed in the environment ("non-pending order
+cannot be modified"). The model asked again, the user said "I already said
+yes", and some of those conversations failed.
 
 The caller feeds the gate the user's messages (`user_said`), since they
 arrive between agent turns.
@@ -42,8 +50,7 @@ class ConfirmGate:
         return None if not self.is_write(tool.name) or self.confirmed else NOT_CONFIRMED
 
     def observe(self, tool: Any, args: Mapping[str, Any], ok: bool, value: Any) -> None:
-        if ok and self.is_write(tool.name):
-            self.confirmed = False          # one yes, one write
+        pass                                # the yes holds until the next user message
 
 
 def write_prefixes(prefixes: Iterable[str]) -> Callable[[str], bool]:
